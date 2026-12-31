@@ -26,8 +26,8 @@ Two tasks that merged into one over time.
 **The first is free models.** There are many free and very cheap models: Groq, OpenRouter (`:free` variants), Gemini Flash, NVIDIA NIM.
 Each provider has its own key, its own model list and its own limits. What is needed is one window where the model is picked from the
 provider's live list. The standard answer is [LiteLLM](https://github.com/BerriAI/litellm) as a proxy with one OpenAI-compatible URL.
-The project's own part is a thin layer: the server asks each provider for its model list and sends the chosen `provider/model` pair to
-the gateway. In the chat there are no fallback chains: exactly the model the person picked is called.
+The project's own part is a thin layer: the server asks each provider (Groq, OpenRouter, Gemini, NVIDIA NIM, DeepSeek) for its live model list with your key and sends the chosen `provider/model` pair to
+the gateway. The gateway calls only the models listed in `web/config.yaml` (four free ones by default), so every other model you pick needs an entry there. In the chat there are no fallback chains: exactly the model the person picked is called.
 
 **The second is Claude Code.** The project grew out of a concrete use case: one person running many Claude Code sessions in parallel on
 one computer (per project; some in the desktop app, some in a terminal; a personal subscription and a separate paid API key). It is hard to keep track of which one is waiting
@@ -36,7 +36,7 @@ page on the phone, see every session, press "Allow" and get back to whatever you
 
 The result is two sections of one site: `/` is the chat with free models and `/claude/live` is the Claude sessions. A principle followed
 from the start is **parity**: whatever is convenient on one page (folding long command output, the read-aloud player, notifications, the
-side panel, message times) should be on the other one too.
+side panel, message times) should be on the other one too. The port is not complete: for example the full-screen mode exists only on the Claude page (see the limitations).
 
 ## What makes the interface convenient
 
@@ -48,9 +48,9 @@ What sets the Claude sessions page (`/claude/live`) apart in everyday work. Some
   to it, or create a new one.
 * **Allow / Deny buttons** on permission requests. A new request comes with a sound, a pop-up notice and (on the phone) a vibration, and with a push
   notification when the page is closed; the sound can be switched off in the notification settings.
-* **Phone layout**: the top bar fits in one row, the rest is in a "..." menu; a full-screen mode with a single top menu (opened with a
+* **Phone layout**: the top bar fits in one row, the rest is in a "..." menu; a full-screen (focus) mode with a single top menu (the button is on every device; on a phone the menu opens with a
   two-finger swipe down); the side panels open with a swipe from the screen edge.
-* **Voice input**: a model behind the LiteLLM gateway transcribes the recording (by default the free tier of Groq Whisper); language and microphone are chosen with a long press on the button.
+* **Voice input**: a model behind the LiteLLM gateway transcribes the recording (by default the free tier of Groq Whisper); language, microphone and (when a local engine is set up) the speech engine are chosen with a long press on the button.
 * **Pop-up notices** are see-through and can be swiped away; identical ones are merged.
 
 **Control and safety**
@@ -83,7 +83,7 @@ What sets the Claude sessions page (`/claude/live`) apart in everyday work. Some
   and the list of commands the session ran.
 * **File viewer** for links in messages (only inside the folders allowed in the settings) and a separate view for `.md` files:
   formatted, source or raw, with line numbers.
-* **Checklist tab**: the session's todo list and its `STATUS*.md` plan file with coloured states (done, in progress, not started,
+* **Checklist tab**: the session's todo list and its `STATUS*.md` plan file with seven coloured states (done, waiting for deploy, in progress, postponed, not started,
   blocked, needs the owner), item numbers and search.
 * **Search** over titles and texts with options; a hit opens the session with a "k / N" bar and up / down buttons across the matches.
 * **A "/" command menu** in the input field and **quoting selected text** in a reply.
@@ -213,7 +213,7 @@ gets the last known value), a bounded number of worker threads, and an accept lo
 ## The `interface` MCP server: sessions write to each other
 
 With many sessions, they need to talk: one asks another to check a result, a third needs to know what the second one did. For that the
-bridge ships a small stdio MCP server, `interface` (also on the standard library), with these tools:
+bridge ships a small stdio MCP server, `interface` (also on the standard library), with nine tools:
 
 * `list_sessions`, `read_session`: find a session and read its latest messages;
 * `send_message`: write to another session. The `wake` parameter (`auto` | `now` | `later`) decides whether to wake the recipient. A
@@ -310,8 +310,9 @@ hour, loopback; before and after these changes): working session **93.4 -> 6.8 M
 
 ## Read-aloud: Russian normalisation, cache, chunks
 
-Reading aloud uses a separate service with an OpenAI-compatible `POST /v1/audio/speech`; the repository includes a server based on Silero
-(CPU or CUDA), which the installer sets up on request. The main work is not in the synthesiser but in preparing the text: a synthesiser
+Reading aloud uses a separate service that takes `POST` with `{"input", "voice", "speed"}` and returns mp3; the repository includes a server based on Silero
+(CPU or CUDA), which the installer sets up on request. The speech client has limits: it sends no API key header, it reads only text with Russian (Cyrillic) letters,
+the voice must be one of five names (Aidar, Eugene, Baya, Kseniya, Xenia), and one request takes at most 12 000 characters. The main work is not in the synthesiser but in preparing the text: a synthesiser
 reads things like "v2.14.0" or a Russian abbreviation for "12 billion" any old way.
 
 The normaliser (`tts_ru_normalize.py`) turns the text into something that can be read aloud:
@@ -337,7 +338,9 @@ interface at your own speech service with a suitable licence.
 
 Voice input: the recording goes to a transcription model through the gateway (by default the free tiers of Groq Whisper, and on failure,
 once, a Gemini fallback model; the fallback can be switched off so that the recording does not go to a second provider). Language and
-microphone are chosen with a long press on the button; Settings -> Voice also lets you pick the engine (see below).
+microphone are chosen with a long press on the button; Settings -> Voice also lets you pick the engine (see below). If the optional local engine
+TinyASR is set up (`[stt]`), it answers last when the whole cloud path failed, and first when the gateway does not answer. The cloud path writes nothing to
+disk; TinyASR writes the recording to a private temporary folder (`[stt] local_tmp`) and deletes it after recognition.
 
 ## Login and protection
 
@@ -362,17 +365,18 @@ commands**, and everything else gets a card with a one-time approval or "always 
 strings are masked. Data from tools (pages, files, command output, subagent answers) is wrapped in `<untrusted>...</untrusted>`, tags
 inside the data are neutralised, and if the text looks like instructions to the model, a warning goes first. The person's message and the
 model's answer are neither filtered nor blocked: the real protection is the approval buttons, the closed folders and the login, not text
-filters.
+filters. The tools also include `analyze_image` and, once **Internet access** is switched on in the settings (it is off by default), `web_search` and `web_fetch`.
+Uploads on the chat page have no size limit, which is one more reason to keep the login on.
 
 ## What was added since
 
-* **One Settings window** ("..." menu -> Settings) with categories (Voice, Notifications, Chat and data, Sessions, Accounts and limits, Connectors and plugins, Security, Trash); the menu itself is short.
+* **One Settings window** ("..." menu -> Settings) with categories (Voice, Notifications, Chat and data, Sessions, Accounts and limits, Connectors and plugins, Security, Trash); the menu itself is short. The chat page has its own Settings window with five categories: Voice, Notifications, Chat and data, Security, Trash.
 * **Attachments up to 1 GB** per file, sent in 8 MB parts with resume at a wrong offset and a free-disk reserve on the server.
 * **Mermaid diagrams**: a ` ```mermaid ` block in an answer or a `.md` file is drawn with a library that ships with the repository and is served by your own server (no CDN); a diagram cannot load outside resources.
 * **Choice of the speech-recognition engine**: the cloud model by default, or an optional small local engine (TinyASR). A measured comparison with its conditions is in [stt-engines.md](stt-engines.md).
 * **Duplicate-login guard**: a sign-in that lands on the e-mail of another profile is undone at once (never for the `default` profile) and the page says why.
-* **CSP and cross-site protection**: the chat pages send a Content-Security-Policy, and a POST / PUT / DELETE whose `Origin` is another site is refused with 403.
-* **Two more `interface` tools**: `set_session_model` and `set_session_account`.
+* **CSP and cross-site protection**: the chat pages send a Content-Security-Policy, and any request other than GET / HEAD / OPTIONS whose `Origin` is another site (or that the browser marks as cross-site) is refused with 403.
+* **Two more `interface` tools**: `set_session_model` and `set_session_account` (nine tools in all).
 
 ## How it runs
 
@@ -422,11 +426,15 @@ Everything that runs by itself is listed by the page in the "Automatic behaviour
   to approve its own request for a new session (or trigger any other bridge action). The real fix, running sessions under a separate
   low-privilege user, is postponed.
 * **The bridge is Windows-only.** macOS/Linux would need a "process owner" abstraction on top of `setsid`/cgroups.
-* **Read-aloud is Russian only** (normaliser and voices), and the Silero voice is for non-commercial use only.
+* **Read-aloud is Russian only** (normaliser and voices): the client reads only text with Russian letters, accepts five voice names and sends no API key. The Silero voice is for non-commercial use only.
 * **Free models are not private.** Free tiers have their own terms, rate limits and data rules; do not send private files or secrets to them.
-* **Not ported:** starting programs on the desktop at a session's request.
-* **Planned later:** sessions without admin rights, cloud read-aloud (opt-in), HTML reports with a "Run scripts" button (only together
-  with a sandbox), a session launcher, a full end-to-end UI test.
+* **Not ported yet.** PilothouseAI is a port of a larger private tool, and about ten features of the original are not ported: cloud text-to-speech;
+  HTML reports shown rendered, with a "Run scripts" button; an "Open in VLC" button for media files; allowing a folder for the file viewer from
+  the page; a terminal launcher that lists the sessions of all folders; browser-driven end-to-end UI tests; the full-screen mode of the chat page;
+  console hosts started with a lowered token when the bridge runs with administrator rights; the `interface` tools to archive and unarchive sessions and to
+  run an interactive command; a second local speech engine (faster-whisper).
+* **Will not be ported:** starting programs on the desktop at a session's request (the desktop runner).
+* **Planned, exists nowhere yet:** sessions under a separate restricted Windows user. Cloud read-aloud would also need a speech client that sends an API key and accepts other languages.
 * Install details: if another program already runs on the default port, `run.py status` will show the service as "answers"; change the
   port. The pages have no favicon (one 404 error in the browser console, harmless).
 
@@ -449,7 +457,7 @@ done as "copy -> check size and sha256 -> delete".
 Agent tasks need an explicit item: *do not end processes you did not start; do not touch other windows*; the launcher stops only the
 processes from its own pid files.
 
-**False errors are worse than real ones.** A "Bridge not running" message during a bridge restart that takes a couple of seconds looks
+**False errors are worse than real ones.** A "Bridge not reachable" message during a bridge restart that takes a couple of seconds looks
 like a failure. Errors are told apart (connection refused / timeout / other), and background polling gets a retry and a calm status line
 rather than a red toast.
 
@@ -459,9 +467,8 @@ Claude profile; otherwise any experiment with rewind or deletion hits real sessi
 ## What next
 
 * Sessions under a separate low-privilege Windows user (closes the bridge-token limitation).
-* HTML reports that run scripts in an isolated frame.
+* Porting the features listed above, first of all the HTML reports (with scripts only in an isolated frame) and a browser-driven end-to-end UI test.
 * A bridge for macOS/Linux.
-* A full end-to-end UI test.
 
 If you do not need the whole system, the parts can be taken one by one: Web Push on `cryptography` (one file), the Russian text
 normaliser for TTS (one file), the uuid fork detector (standard library), the console host (one file, standard library).

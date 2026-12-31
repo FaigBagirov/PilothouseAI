@@ -108,7 +108,7 @@ models_from_docs = false     # true = with `models` empty, also list the newest 
                              # folder (state/claude_models_cache.json) and a built-in list is used when the page cannot be read. false = no request
 
 [bridge]                     # the PilothouseAI bridge service (WINDOWS ONLY)
-enabled = true               # false = run.py does not start it; the Claude page then shows "bridge down"
+enabled = true               # false = run.py does not start it; the Claude page then shows "Bridge not reachable"
 host = "127.0.0.1"           # never 0.0.0.0: the bridge can run commands as you
 port = 8786
 dir = ""                     # empty = <general.data_dir>/bridge (state, logs, host event logs, trash, uploads)

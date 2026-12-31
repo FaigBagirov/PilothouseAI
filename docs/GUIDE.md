@@ -13,7 +13,7 @@ PilothouseAI is a web interface that runs on your own computer. It has two pages
 * **`/claude/live`, the Claude sessions page.** It lists local Claude Code sessions, shows the conversation live, lets you write to a session, and turns permission requests into buttons.
 * **`/`, the chat page.** A chat with free and cheap models through one LiteLLM gateway, with agents, tools, subagents, images and voice.
 
-It is for people who run several Claude Code sessions and want to steer them from a browser, also from a phone. A small Windows service, the **bridge**, sits between the page and the Claude Code programs. The Claude page and the bridge work on **Windows only**. On Linux and macOS only the chat page works; the Claude page loads there but shows "bridge down" ([Platform support](../README.md#platform-support)).
+It is for people who run several Claude Code sessions and want to steer them from a browser, also from a phone. A small Windows service, the **bridge**, sits between the page and the Claude Code programs. The Claude page and the bridge work on **Windows only**. On Linux and macOS only the chat page works; the Claude page loads there but shows "Bridge not reachable (retrying…)" ([Platform support](../README.md#platform-support)).
 
 PilothouseAI is an independent project, not affiliated with Anthropic and not endorsed by Anthropic. Claude and Claude Code are trademarks of Anthropic, PBC. The interface starts the unmodified Claude Code; every sign-in is done by Claude Code itself, and PilothouseAI does not copy or pass on login tokens. Use each account within its provider's terms. Everything runs on your machine.
 
@@ -25,7 +25,7 @@ PilothouseAI is an independent project, not affiliated with Anthropic and not en
 Install first ([Install](../README.md#install)). You need Windows with Claude Code installed and signed in (run `claude` in a terminal once and sign in there); on Linux and macOS only the chat page works. Then:
 
 1. **Start the services** with the shortcut the installer made, or `venv\Scripts\python run.py start` in the install folder (`venv/bin/python run.py start` on Linux and macOS). `run.py status` shows what runs.
-2. **Open the page:** `http://127.0.0.1:8085/claude/live` (Claude) or `http://127.0.0.1:8085/` (chat). While the login is off, open the page by exactly `127.0.0.1` or `localhost`. Any other name gets 403 (protection against DNS rebinding).
+2. **Open the page:** `http://127.0.0.1:<port>/claude/live` (Claude) or `http://127.0.0.1:<port>/` (chat). `<port>` is `[web] port`, 8085 by default; the installer prints the real one. While the login is off, open the page by exactly `127.0.0.1` or `localhost`. Any other name gets 403 (protection against DNS rebinding).
 3. **Log in** if the login is on. Enter the password you typed in the installer, or the random one the installer printed once; a new one: `venv\Scripts\python scripts\ph_setup.py set-password --file .env`. Enter the code too if a second factor is set.
 4. **Read the notice "Automatic behaviours are on".** The Claude page shows it on load. It lists what runs without asking you. Press **I understand** when you have read it. Chapter [10](#10-automatic-behaviours) explains each item.
 5. **Pick or create a session.** Click a session in the left list, or press **＋ New session**, choose a **Project folder**, type a **First message** and press **Create**.
@@ -127,12 +127,12 @@ Press the paperclip. Several files are allowed, each up to **1 GB**; empty files
 
 Press the microphone button to record, press it again (or **Esc**) to stop and send it for recognition; the text lands in the box. **✕** cancels. A recording stops by itself after 5 minutes. The microphone needs a secure page: `https`, or `http://127.0.0.1` on the PC.
 
-A **long press** on the button opens a list: the recognition language (Default, Auto-detect, English, Russian, German, French, Spanish, Italian, Portuguese, Ukrainian, Turkish, Azerbaijani, Chinese, Japanese), the microphone, **Speech engine** (when `[stt]` is set) and **Voice settings…**.
+A **long press** on the button opens a list: the recognition language (Default, Auto-detect, English, Russian, German, French, Spanish, Italian, Portuguese, Ukrainian, Turkish, Azerbaijani, Chinese, Japanese), the microphone, **Speech engine** (when the server offers more than one engine, that is, when `[stt]` is set) and **Voice settings…**.
 
 **Settings → Voice → Speech recognition engine** chooses the engine:
 
-* **Default:** the cloud model of `[models] transcribe` first; if it fails, `transcribe_fallback` once.
-* **TinyASR:** a small recogniser on your computer. It is listed only when the `[stt]` keys of `config.toml` are set, and is then also the last fallback. A measured comparison is in [stt-engines.md](stt-engines.md).
+* **Default:** the cloud model of `[models] transcribe` first; if it fails, `transcribe_fallback` once. With `[stt]` set, TinyASR answers last, and first when the gateway does not answer at all.
+* **TinyASR:** a small recogniser on your computer. It is listed only when the `[stt]` keys of `config.toml` are set, and is then also the last automatic step. It recognises Russian, English and Azerbaijani; "Auto-detect" is treated as Russian. While it works, the recording and a converted copy sit in a private temporary folder (`[stt] local_tmp`) and are deleted afterwards; the cloud path writes nothing to disk. A measured comparison is in [stt-engines.md](stt-engines.md).
 
 Privacy: with the defaults a failed recording goes to a second cloud provider. Set `transcribe_fallback = "off"` in the `[models]` section of `config.toml` to stop that ([Voice input](../README.md#voice-input)).
 
@@ -140,11 +140,11 @@ If recognition **fails**, the recording is kept in this browser. A circular-arro
 
 ### 4.4 Read-aloud
 
-Read-aloud is optional; without a voice service the speaker buttons and the player are hidden. Setup: [Text to speech](../README.md#text-to-speech). The bundled voice model is **Silero**, licensed **CC BY-NC 4.0** (non-commercial use only); its voices and text normaliser are made for Russian.
+Read-aloud is optional; without a voice service the speaker buttons and the player are hidden. Setup: [Text to speech](../README.md#text-to-speech). The bundled voice model is **Silero**, licensed **CC BY-NC 4.0** (non-commercial use only); its voices and text normaliser are made for Russian. Limits of the speech client: only text with Russian (Cyrillic) letters is read, the voice is one of the five names below, no API key header is sent, and one request takes at most 12 000 characters (a longer text is refused).
 
 * The speaker button on an answer reads it by sentences. The player shows previous, pause, next and a speed button; drag it by its handle.
 * The top-bar speaker (**Auto-play answers**) reads every new final answer. It is **off by default** and remembered per browser.
-* **Settings → Voice** sets **Voice** (Aidar, Eugene, Baya, Kseniya, Xenia), **Voice speed** (0.8 to 1.5, made by the server) and **Playback speed** (0.5 to 2, made in the browser). **Play a sample** lets you listen. A tap on the player's speed button steps through presets; a long press opens **Settings → Voice**.
+* **Settings → Voice** sets **Voice** (Aidar, Eugene, Baya, Kseniya, Xenia), **Voice speed** (0.8 to 1.5, made by the server) and **Playback speed** (0.5 to 2, made in the browser). **Play a sample** lets you listen. A tap on the player's speed button steps through presets; a long press opens **Settings → Voice** (not a small dialog).
 
 If the voice service stops answering, the page shows one message; the play button retries.
 
@@ -201,7 +201,7 @@ After **Send** the process restarts at that point ("Session is restarting…") a
 | **Terminal** | A read-only list of commands the session ran. Nothing typed there runs. |
 | **Checklist** | [4.10](#410-the-checklist-tab). |
 
-The file viewer is **off until you list folders** in `[fs] roots` ([File viewer](../README.md#file-viewer)). A path, `file:///` link or Markdown link inside a root opens in a read-only viewer; otherwise it stays plain text. `.md` files have **Formatted**, **Source** and **Raw** views and a **Line numbers** switch. `.html` and `.svg` show as plain text and never run. Pictures are served only from the session's folder, its git root and `[images] roots`.
+The file viewer is **off until you list folders** in `[fs] roots` ([File viewer](../README.md#file-viewer)). A path, `file:///` link or Markdown link inside a root opens in a read-only viewer; otherwise it stays plain text. `.md` files have **Formatted**, **Source** and **Raw** views and a **Line numbers** switch. `.html` and `.svg` show as plain text and never run. Pictures are served only from the session's folder, its git root and `[images] roots`. On a phone or in an installed app a file link opens inside the page, over the conversation, and the Back gesture closes it; a PC browser opens it in a new tab.
 
 A code block that starts with ` ```mermaid ` in an answer or an opened `.md` file is drawn as a diagram, with the toggle **Diagram** / **Code** and a **Copy** button. A syntax error shows the code and one "Diagram error" line. The library is served by your own server. A diagram cannot load pictures or other outside resources: such a source is refused with "pictures and other external resources are not allowed in diagrams", and you see the code.
 
@@ -297,11 +297,11 @@ Open `/`. The **Claude** button and menu item lead to the Claude page.
 | **Reviewer** | Reviews code, read-only. |
 | **Solo fast mode** | One model, no delegation. |
 
-**Messages and tools.** While the model answers, **Send** becomes **Stop** and ends the generation on the server. The model can read, write and list files, run shell commands, grep, fetch web pages and start subagents up to `[subagents] max_depth` levels deep (default 5). A risky call opens **Permission required** with **Deny**, **Allow once** and, for shell commands, **Always allow this exact command**. A short list of safe commands runs without asking; secret-looking files are refused. Web access is off until you switch **Internet access** on. Tool data that looks like instructions gets a warning mark; your message and the answer are never blocked.
+**Messages and tools.** While the model answers, **Send** becomes **Stop** and ends the generation on the server. The model can read, write and list files, run shell commands, grep, start subagents up to `[subagents] max_depth` levels deep (default 5), analyse a picture (`analyze_image`) and, once **Internet access** is on, search the web (`web_search`) and fetch pages (`web_fetch`). A risky call opens **Permission required** with **Deny**, **Allow once** and, for shell commands, **Always allow this exact command**. A short list of safe commands runs without asking; secret-looking files are refused. Web access is off until you switch **Internet access** on. Attachments on this page (`/api/upload`) have no size limit and any file type is accepted, so do not expose the page to people you do not trust. Tool data that looks like instructions gets a warning mark; your message and the answer are never blocked.
 
 **Chat list.** **New chat**, **Search chats...**, **＋ Group**, **▾ Collapse all**, **archived**. The **⋯** on a row offers **No group**, **Move to: <group>**, **New group…**, **Archive** or **Unarchive**; **x** moves the chat to the trash after a question. Groups and chats can be dragged. **←** and **→** return to earlier chats.
 
-**Under an answer:** speaker, **Copy answer**, quote, **↻ Repeat** (last answer) and a **⋯** menu with **Fork the chat from here** and **↩ Roll the chat back to this point** (deletes later messages). Attach pictures with the paperclip, by paste or by drag; **Images of this chat** in the **⋯** menu opens the gallery. The **Panel** has tabs **Images**, **Files**, **Links**, **Subagents** and **Terminal** (a read-only list of the model's commands). Voice input and read-aloud work as in [4.3](#43-voice-input) and [4.4](#44-read-aloud). **The chat page works in your home folder by default** (**Project folder** in **Settings → Chat and data**, `[web] default_workdir`): its file tools can reach everything there, so change the folder before you let an agent write. This page has no Checklist tab, no focus mode and no file-restoring rewind.
+**Under an answer:** speaker, **Copy answer**, quote, **↻ Repeat** (last answer) and a **⋯** menu with **Fork the chat from here** and **↩ Roll the chat back to this point** (deletes later messages). Attach pictures with the paperclip, by paste or by drag; **Images of this chat** in the **⋯** menu opens the gallery. The **Panel** has tabs **Images**, **Files**, **Links**, **Subagents** and **Terminal** (a read-only list of the model's commands). Voice input and read-aloud work as in [4.3](#43-voice-input) and [4.4](#44-read-aloud). **The chat page works in your home folder by default** (**Project folder** in **Settings → Chat and data**, `[web] default_workdir`): its file tools can reach everything there, so change the folder before you let an agent write. This page has no Checklist tab, no focus (full-screen) mode and no file-restoring rewind; focus mode exists only on the Claude page.
 
 ## 8. Phone use
 
@@ -316,7 +316,7 @@ To reach the site from a phone, read [Security notes](../README.md#security-note
 
 * **Layout:** the list and the side panel slide in over the conversation; buttons are bigger; the top bar stays one row. In **Settings** the categories show as a list first; tap one, and **←** returns.
 * **Edge swipes:** swipe inward from the left edge to open the list, from the right edge to open the side panel, the other way to close. Start within about 24 pixels of the edge, mostly horizontal. If the phone's own back gesture takes the edge, start a finger-width further in.
-* **Focus mode (Claude page):** the four-corner button in the top bar hides the bars and keeps the conversation and message box; on a phone the session header is hidden too. A **two-finger swipe down** shows the top bar as an overlay, and an arrow tab under it also shows the header with the model, effort and permission selectors. A two-finger swipe up, a tap outside or **Esc** hides it; the small round button at the top right leaves focus mode. The state is kept per device.
+* **Focus mode (Claude page):** the four-corner button in the top bar works on every device, not only on phones. It hides the bars and keeps the conversation and message box; on a phone the session header is hidden too. A **two-finger swipe down** shows the top bar as an overlay, and an arrow tab under it also shows the header with the model, effort and permission selectors. A two-finger swipe up, a tap outside or **Esc** hides it; the small round button at the top right leaves focus mode. The state is kept per device.
 * **Saving data:** **Settings → Chat and data → Data saver (slower refresh)** polls the conversation every 12 s and the list every 45 s instead of 3 s and 10 s. It turns on by itself when the browser asks to save data or the link is slow. **Load images on tap** shows names instead of downloading pictures.
 * **Notifications:** enable per device in **Settings → Notifications** ([9.2](#92-notifications)).
 * **Installed app:** there is no web app manifest, so expect no "install app" button; a home-screen shortcut opens the same page.
@@ -397,6 +397,8 @@ Notifications need `https` or `localhost`; if the browser blocks them, allow the
 
 ### 9.6 Security and Trash
 
+Three routes answer without a login and reveal nothing but that the server is up and which optional parts are on: `/api/status`, `/api/features` and `/sw.js`.
+
 **Security** (the chat page has only **Log out** and a pointer here):
 
 | Part | What it does |
@@ -436,7 +438,7 @@ Some things run **without asking you**. The Claude page shows **Automatic behavi
 | **Model list from the docs page** (default **off**) | With `[claude] models_from_docs = true` and no `[claude] models`, the model list is read from the public Anthropic documentation page: one outgoing request about every 24 hours, with no data from you. | One outgoing request. | `[claude] models_from_docs = false` in `config.toml`, or name the models yourself in `[claude] models`. |
 | **Local speech recognition fallback** | With `[stt]` set, a failed cloud recognition is retried by the local program. | None beyond CPU use. | Leave the `[stt]` keys empty. |
 
-Edits of `config.toml` need a restart; a switch on the page acts at once. For the cautious setup set `permission_default = "manual"`, `limit_auto_continue = false` and `spawn_auto_allowed = false` (see "Defaults" at the top of the [README](../README.md)).
+Edits of `config.toml` need a restart; a switch on the page acts at once. For the cautious setup set `permission_default = "manual"`, `limit_auto_continue = false` and `spawn_auto_allowed = false` (see "Defaults" in the [README](../README.md#defaults)).
 
 ## 11. Tips
 
@@ -451,7 +453,7 @@ Edits of `config.toml` need a restart; a switch on the page acts at once. For th
 
 | Symptom | Cause and what to do |
 |---|---|
-| The Claude page says "bridge down". | The bridge is off (`enabled = false` in `[bridge]`), not running, or the computer is not Windows (always so on Linux and macOS). Check `run.py status` and `data\bridge\logs\bridge.log` in the install folder. |
+| The Claude page says "Bridge not reachable (retrying…)". | The bridge is off (`enabled = false` in `[bridge]`), not running, or the computer is not Windows (always so on Linux and macOS). The page also names a "Restart Claude Bridge Service.bat" file; that file is not part of this repository. Run `venv\Scripts\python run.py status`, then `venv\Scripts\python run.py start bridge` in the install folder, and read `data\bridge\logs\bridge.log`. |
 | The page gives 403 from another computer or behind a proxy. | While the login is off, only direct requests from the same computer are served. Turn the login on (`auth_enabled = true` in `[web]`) before using a VPN or proxy. |
 | With the login off, another address name gives 403. | DNS-rebinding check. Open `http://127.0.0.1:<port>` or `http://localhost:<port>`. |
 | The microphone does nothing, or "The microphone works only on a secure page". | Use `https`, or `http://127.0.0.1` on the PC, and allow the microphone for the site. |
@@ -478,3 +480,20 @@ Edits of `config.toml` need a restart; a switch on the page acts at once. For th
 | **MCP** | Model Context Protocol, a way to give a model extra tools; `interface` is the server for session tools. |
 | **Relay** | A spare message route through a desktop-app session. Off by default. |
 | **TOTP** | A six-digit code from an authenticator app, used as a second factor. |
+
+## 14. Not available in this version
+
+PilothouseAI is a port of a larger private tool. About ten features of the original are not ported yet:
+
+* cloud text-to-speech (only the local Silero server is supported);
+* HTML reports shown rendered, with a "Run scripts" click (HTML is shown as plain text here);
+* an "Open in VLC" button for media files;
+* allowing a folder for the file viewer from the page (folders come only from `[fs] roots`);
+* a terminal launcher that lists the sessions of all folders;
+* browser-driven end-to-end tests (the published tests are unit tests and server tests);
+* focus (full-screen) mode on the chat page;
+* console hosts that start with a lowered token when the bridge runs with administrator rights;
+* the `interface` tools to archive and unarchive sessions and to run an interactive command;
+* a second local speech engine (faster-whisper) next to TinyASR.
+
+A desktop runner (starting programs on the desktop at a session's request) will not be ported. Sessions under a separate restricted Windows user exist nowhere yet. The chat tool `game_control` works only with your own MCP server set in `[mcp] game_cmd`; none is shipped.

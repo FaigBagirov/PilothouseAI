@@ -16,9 +16,10 @@ flowchart LR
   B -->|"starts, attaches"| H2["Console host #N"]
   H1 -->|"stdin / stdout stream-json"| C1["claude CLI"]
   H2 --> C2["claude CLI"]
-  C1 -.->|"MCP tools: interface<br/>(list, read, message, create_session)"| B
+  C1 -.->|"MCP tools: interface<br/>(9 tools: list, read, message, rename, group,<br/>model, account, create_session, my_context)"| B
   W -->|"Web Push"| P
   W -.->|"optional"| T["Text-to-speech server<br/>(Silero, local)"]
+  W -.->|"optional, [stt]"| S["TinyASR program<br/>(local speech recognition)"]
 ```
 
 * The bridge has two clients: the **web server** and the `interface` MCP server that each Claude session starts. Both read the bridge's
@@ -26,7 +27,11 @@ flowchart LR
   the token too (see README, Security notes, "Same Windows user").
 * A **console host** owns one `claude` process. It runs outside the bridge's job object, so a bridge restart does not end the session;
   the new bridge re-attaches and replays the host's event log.
-* The **gateway** serves the free-model chat and voice input (transcription) on both pages; Claude sessions themselves do not use it.
+* The **gateway** serves the free-model chat and voice input (transcription) on both pages; Claude sessions themselves do not use it. The web server asks the providers (Groq, OpenRouter, Gemini, NVIDIA NIM, DeepSeek) for their live model lists with your keys, but the gateway calls only the models listed in `web/config.yaml`.
+* **Voice input.** The recording goes to the cloud model through the gateway. When `[stt]` is set, the local TinyASR program also answers: last when the whole cloud path failed, first when the gateway does not answer. It writes the recording to a temporary folder (`[stt] local_tmp`) and deletes it afterwards; the cloud path writes nothing to disk.
+* **Read-aloud.** The web server posts `{input, voice, speed}` to the speech server without any key header. Only text with Russian letters is sent, the voice is one of five Silero names, and one request takes at most 12 000 characters.
+* **Uploads.** On the Claude page a file is sent in parts of 8 MB, up to 1 GB per file, and is stored in the bridge's uploads folder. On the chat page `/api/upload` reads the whole file into the data folder (`_pics`) and has no size limit.
+* **Two Settings windows.** The Claude page has eight categories, the chat page five (Voice, Notifications, Chat and data, Security, Trash). The full-screen (focus) mode exists on the Claude page only.
 
 ## One message with a tool approval
 

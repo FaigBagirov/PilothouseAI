@@ -43,7 +43,7 @@ param(
     [string]$ShortcutRoot = "",
     [string]$TaskName = "PilothouseAI",
     [string]$Python = "",
-    [string]$SourceUrl = "https://github.com/<user>/PilothouseAI/archive/refs/heads/main.zip"
+    [string]$SourceUrl = "https://github.com/FaigBagirov/PilothouseAI/archive/refs/heads/main.zip"
 )
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"

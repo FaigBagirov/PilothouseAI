@@ -19,7 +19,7 @@ set -o pipefail
 INSTALL_DIR=""; NONINT=0; WEB_PORT=0; BRIDGE_PORT=0; LITELLM_PORT=0; TTS_PORT=0
 LITELLM=ask; TTS=ask; TTS_DEVICE=auto; AUTOSTART=ask; SHORTCUTS=ask
 NO_AUTH=0; IMPORT_ENV=0; RESET_CONFIG=0; START=0; DRY=0; SHORTCUT_ROOT=""; PYTHON=""; TASK_NAME="pilothouseai"
-SOURCE_URL="https://github.com/<user>/PilothouseAI/archive/refs/heads/main.tar.gz"
+SOURCE_URL="https://github.com/FaigBagirov/PilothouseAI/archive/refs/heads/main.tar.gz"
 
 while [ $# -gt 0 ]; do
   case "$1" in

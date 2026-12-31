@@ -5,7 +5,9 @@ Whisper models in the cloud, but on these 50 recordings the difference is not pr
 threshold: which engine to use is the operator's choice.
 
 What this project offers: the **cloud** engine (the models of `[models] transcribe` and `transcribe_fallback`) always, and **TinyASR** only when
-the `[stt]` keys of `config.toml` are set (see `web/tinyasr_cli/README.md`). Other cloud models (for example Whisper large v3) are not listed:
+the `[stt]` keys of `config.toml` are set (see `web/tinyasr_cli/README.md`). With `[stt]` set, TinyASR is also an automatic step: it answers last when the whole cloud path
+failed, and first when the gateway does not answer at all. It recognises Russian, English and Azerbaijani; "auto" is treated as Russian (there is no language detector).
+The cloud path writes nothing to disk. TinyASR writes the recording and a converted copy to `[stt] local_tmp` (a private folder in the system temp directory when empty) and deletes both after recognition. Other cloud models (for example Whisper large v3) are not listed:
 the server cannot know that your gateway has them. Set `[models] transcribe` to the model you want.
 
 ## Table (measured, Russian speech)
