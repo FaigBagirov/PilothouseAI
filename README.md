@@ -49,6 +49,10 @@ folder. The **Checklist** tab shows it, on the PC and on the phone, with a colou
 `[x]` done, `[~]` in progress, `[ ]` not started, `⛔` blocked, `⚠` needs you. These are five of the seven states; the tab also knows
 "waiting for deploy" and "postponed" (see [What is in](#what-is-in)).
 
+![The Checklist tab with a STATUS.md file: coloured states, sections and a search box](docs/img/checklist-tab-desktop.png)
+
+*The Checklist tab (right) shows `STATUS.md` with a colour for every state; the answer in the middle uses the colour marks of point 4.*
+
 **2. The side panel.** Next to the conversation: **Images**, **Files** and **Links** of the conversation, the session's **Subagents** with everything
 they did, the commands the session ran (**Terminal**), and the **Checklist**. On a phone, swipe inward from the right edge.
 
@@ -67,6 +71,10 @@ read its task, every step with the command and its result, and its final report.
 
 Claude does not know these colour marks by itself. Tell the session once, or, if you want them always, make it one of the few lines in your own `CLAUDE.md`:
 "In answers use `:green[...]`, `:orange[...]`, `:red[...]` for states and `==...==` for the key number." In a terminal the marks show as plain text.
+
+![An answer with colour marks: coloured text, a highlighted number, big and small text, a table and Warning and Note boxes](docs/img/colour-markup-desktop.png)
+
+*How the marks look on the page. GitHub does not render them, so the table above shows them as source text only.*
 
 **5. Sessions write to each other, waking the other one or not.** The *bridge* (the local service behind the Claude page) gives every
 session it runs a small set of tools called `interface`. With `send_message` one session writes to another and chooses how:
@@ -115,6 +123,8 @@ be read, the page asks again later and never treats the unknown part as off. Set
 * Models of Groq, OpenRouter, Gemini, NVIDIA NIM and DeepSeek: the web server reads each provider's live model list with your key. The gateway
   calls only the models listed in `web/config.yaml` (4 free ones by default): add an entry for every other model you want to use.
 * Agents Strategist, Coder, Reviewer and Solo; provider and model selectors with a "free only (OpenRouter)" filter and an effort setting.
+* **Review by free models:** `scripts/ask_model.py` sends a prompt (from a file or stdin) to one gateway model, so a Claude session can have its work
+  checked by a free model before delivery; exit code 4 means the gateway answered with an error, with something that is not an answer, or the model returned no text (guide chapter [Review by free models](docs/GUIDE.md#14-review-by-free-models)).
 * Tools: read / write / list / grep / shell with an allow-list and one-shot approvals; web search and page fetch (off until you switch
   **Internet access** on in Settings); image analysis; a read-aloud tool when text to speech is on. Subagents up to `[subagents] max_depth`
   levels deep (default 5).
@@ -271,6 +281,9 @@ summarised. So the work moves to a new session on purpose, before that happens:
 5. **The switch:** create a new session with this text as its first message and enter it in the journal. From now on only the successor leads;
    the old session stays for questions and is archived later.
 
+**Review by free models.** Before a session hands work over, a free model checks it, and the paid tokens go to decisions. A helper script and a
+ready rule for `CLAUDE.md` are in the guide chapter [Review by free models](docs/GUIDE.md#14-review-by-free-models); the program does not enforce it.
+
 ## Not ported / later
 
 PilothouseAI started as a personal tool. Some parts of the original are not in this repository yet, and some things are planned that exist
@@ -339,8 +352,8 @@ flowchart LR
 | Claude page + bridge | yes (primary target) | **no**: the bridge refuses to start. Console hosts use Windows job objects (`CREATE_BREAKAWAY_FROM_JOB`), process-inspection APIs and PowerShell. |
 | `scripts/*.ps1`, Task Scheduler installer, `bridge_watchdog.py` | yes | no (`run.py` works everywhere; use systemd / launchd for supervision) |
 
-Without the bridge the Claude page still loads. While the bridge does not answer, it shows "Bridge not reachable (retrying…)" and then a hint to restart
-the bridge; start it with `python run.py start bridge` (`python run.py status` shows whether it answers). Set `[bridge] enabled = false` in the config when you do not want a bridge.
+Without the bridge the Claude page still loads. While the bridge does not answer, it shows "Bridge not reachable (retrying…)" and the hint to run
+`python run.py start bridge` in the install folder (`python run.py status` shows whether it answers). Set `[bridge] enabled = false` in the config when you do not want a bridge.
 
 ## Install
 
@@ -737,10 +750,10 @@ The chat agents can use extra tools from stdio MCP servers (`[mcp]`). Nothing el
 
 ## Development
 
-All test scripts on disk are listed below (98: 57 in `bridge/` and 41 in `web/`; 40 of the `web/` ones are Python, one is a node script). Each is a stand-alone script. Run one with
+All test scripts on disk are listed below (99: 57 in `bridge/`, 41 in `web/` and 1 in `scripts/`; 40 of the `web/` ones are Python, one is a node script). Each is a stand-alone script. Run one with
 `python <file> <scratch folder>`, for example `python bridge\test_trash.py scratch`; use an empty folder, the test writes into it.
-Of the 97 Python scripts, 43 require that folder, 51 accept it as an option (they use a default folder next to the test when you give
-none), and 3 take no argument (`test_console_lock.py`, `test_plugins_cache.py`, `test_assets_dblext.py`). Tests of page scripts need `node` on PATH;
+Of the 98 Python scripts, 43 require that folder, 52 accept it as an option (most use a default folder next to the test when you give
+none, `scripts\test_ask_model.py` a temporary one), and 3 take no argument (`test_console_lock.py`, `test_plugins_cache.py`, `test_assets_dblext.py`). Tests of page scripts need `node` on PATH;
 tests of the web server need the packages of `requirements.txt`. Run the node script as `node web\test_notify_sound.js`.
 `python web\tts_ru_normalize.py` prints sample normalisations of the Russian text-to-speech normaliser.
 
@@ -761,6 +774,12 @@ tests of the web server need the packages of `requirements.txt`. Run the node sc
 | Voice and sound | `test_transcribe.py` `test_stt_engines.py` `test_tts_engine.py` `test_mic_resend.py` `test_player_quote.py` `test_notify_sound.js` |
 | Pages, rendering, panels | `test_alerts_toasts.py` `test_auto_popup.py` `test_checklist_ui.py` `test_dnd.py` `test_focus_peek.py` `test_js_syntax.py` `test_live_console.py` `test_md_render.py` `test_mermaid_blocks.py` `test_mermaid_clean.py` `test_panel.py` `test_perm_card.py` `test_render_md.py` `test_render_perf.py` `test_rewind_ui.py` `test_search_ui.py` |
 | Chat data, groups, uploads, models, polling | `test_chat_assets.py` `test_chunk_upload.py` `test_groups.py` `test_models_config.py` `test_models_list.py` `test_seen_group.py` `test_thread_delta.py` `test_traffic_etag.py` |
+
+`scripts/test_*` (1 file)
+
+| Area | Scripts |
+|---|---|
+| The review helper `scripts/ask_model.py`, tested against a local stub gateway (no network, no key) | `test_ask_model.py` |
 
 The code intentionally uses no build tooling: the pages are single HTML files plus a few scripts in `web/ui/`. The only vendored
 third-party file is `web/ui/mermaid.min.js` (Mermaid, MIT licence, served locally; see `THIRD-PARTY-NOTICES.md`); it is loaded only when a

@@ -453,7 +453,7 @@ Edits of `config.toml` need a restart; a switch on the page acts at once. For th
 
 | Symptom | Cause and what to do |
 |---|---|
-| The Claude page says "Bridge not reachable (retrying…)". | The bridge is off (`enabled = false` in `[bridge]`), not running, or the computer is not Windows (always so on Linux and macOS). The page also names a "Restart Claude Bridge Service.bat" file; that file is not part of this repository. Run `venv\Scripts\python run.py status`, then `venv\Scripts\python run.py start bridge` in the install folder, and read `data\bridge\logs\bridge.log`. |
+| The Claude page says "Bridge not reachable (retrying…)". | The bridge is off (`enabled = false` in `[bridge]`), not running, or the computer is not Windows (always so on Linux and macOS). The page also tells you to run `python run.py start bridge`. Run `venv\Scripts\python run.py status`, then `venv\Scripts\python run.py start bridge` in the install folder, and read `data\bridge\logs\bridge.log`. |
 | The page gives 403 from another computer or behind a proxy. | While the login is off, only direct requests from the same computer are served. Turn the login on (`auth_enabled = true` in `[web]`) before using a VPN or proxy. |
 | With the login off, another address name gives 403. | DNS-rebinding check. Open `http://127.0.0.1:<port>` or `http://localhost:<port>`. |
 | The microphone does nothing, or "The microphone works only on a secure page". | Use `https`, or `http://127.0.0.1` on the PC, and allow the microphone for the site. |
@@ -481,7 +481,56 @@ Edits of `config.toml` need a restart; a switch on the page acts at once. For th
 | **Relay** | A spare message route through a desktop-app session. Off by default. |
 | **TOTP** | A six-digit code from an authenticator app, used as a second factor. |
 
-## 14. Not available in this version
+## 14. Review by free models
+
+**Why.** A second model catches mistakes the author model does not see. Free models cost nothing per call, so a Claude session can send its work to one for checking before it hands the work to you, and the paid tokens go to decisions. Free tiers have their own terms, rate limits and data rules; see [7](#7-the-free-model-chat-page). They may log prompts or use them for training: read each provider's data rules. With a plain-http gateway on another computer the prompt also travels unencrypted.
+
+**What it needs.** The gateway runs (`venv\Scripts\python run.py status`) and `web/config.yaml` lists at least one model with its provider key in `.env`.
+
+**How a session calls a model.** `scripts/ask_model.py` sends one prompt to the gateway and prints the answer. It uses only the Python standard library and finds the gateway address and key from the same sources and in the same order of precedence as `run.py` (environment, then `config.toml` and `.env` of the install folder). The key goes only to that address, in the `Authorization` header. The script never uses a proxy and does not follow redirects; for a plain `http://` address to another computer it prints a warning on stderr. Run it from the install folder; the examples use the Python of the install steps: `venv\Scripts\python` on Windows, `venv/bin/python` on Linux and macOS.
+
+```
+venv\Scripts\python scripts\ask_model.py --list
+venv\Scripts\python scripts\ask_model.py --model <model id> --file prompt.txt
+venv\Scripts\python scripts\ask_model.py --model <model id> < prompt.txt
+```
+
+The second form works in PowerShell. The third (the prompt on standard input) works in bash and cmd, not in PowerShell.
+
+The prompt comes from the file or from standard input, never from the command line, and must be UTF-8 (otherwise the script stops with exit code 2). Other options: `--system <text>`, `--timeout <seconds>` (default 120, per network operation, not for the whole call) and `--max-chars <n>` (refuses a longer prompt, default 400000). Exit codes: 0 ok, 2 wrong usage, prompt not UTF-8, or no key or address, 3 gateway not reachable or timed out, 4 the gateway answered with an error, with something that is not an answer, or the model returned no text. The key is never printed.
+
+**A rule for your own `CLAUDE.md`.** Copy it and change the wording to taste, but keep the confidentiality line: the text goes to a cloud service.
+
+```
+## Review before delivery
+- Before you deliver code, a script I will run, or a document, send it to at least one free model (better two different ones):
+  venv\Scripts\python scripts\ask_model.py --model <model id> --file prompt.txt
+- Start the prompt with a short briefing: goal, constraints, what is already verified, the exact question, the output format.
+- Never send keys, passwords, personal data, internal addresses or host names, and nothing you are not allowed to share (an employer's or a client's code or documents).
+- A model's answer is a draft. Verify each remark (run it, test it, read it) before you act on it.
+- End the delivery with one line: `Review: <models>; remarks N, valid M, fixed K`.
+- If every model failed, say so and name each error. Do not skip the review silently.
+```
+
+**An example prompt** (save it as `prompt.txt`, then paste the file to check below it):
+
+```
+Goal: review the script below before I run it. It renames photos by their date.
+Constraints: Python 3.10, standard library only, must never overwrite a file.
+Already checked: it runs on a folder of 3 test files.
+Question: list real bugs and risks (data loss, wrong paths, crashes). Ignore style.
+Format: a numbered list, one line per remark, each with the line it concerns.
+First, quote the first line of this message back, so I know you received the text.
+```
+
+**Notes.**
+
+* Use `--file` with a UTF-8 file, or standard input in bash and cmd. Long text breaks command-line limits. In Windows PowerShell 5.1 do not pipe the text (`Get-Content ... | python`): the pipe may change the encoding and Cyrillic arrives as question marks. Save the file as UTF-8 and use `--file`.
+* Asking the model to quote the first line back proves it received the text. A model that got a garbled prompt does not complain, it invents.
+* Small models invent problems. Count the valid remarks, not all of them, and check each one yourself.
+* This is a habit. The program does not enforce it: nothing stops a session that ignores the rule. The **Reviewer** agent on the chat page ([7](#7-the-free-model-chat-page)) is the manual way for a person: paste the text and read the answer.
+
+## 15. Not available in this version
 
 PilothouseAI is a port of a larger private tool. About ten features of the original are not ported yet:
 

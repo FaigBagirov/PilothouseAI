@@ -93,7 +93,7 @@ def _bridge_token():
     return _token_cache["v"]
 
 
-MSG_DOWN = "Bridge not reachable (retrying…). If it lasts, run 'Restart Claude Bridge Service.bat'."
+MSG_DOWN = "Bridge not reachable (retrying…). If it lasts, run in the install folder: python run.py start bridge"
 MSG_NOT_RESENT = "The connection to the bridge broke after the request was sent. It may have been delivered, so it was NOT sent again: look at the session before retrying."
 MSG_SLOW = "The bridge did not answer in time. If this was a message it may still have been delivered: look at the bubble before sending it again."
 MSG_BUSY = "The bridge is busy and did not answer in time (retrying…)."
