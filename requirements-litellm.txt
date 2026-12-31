@@ -1,0 +1,2 @@
+# Optional: the LiteLLM gateway (install in its own venv if you prefer: it pulls many packages)
+litellm[proxy]>=1.50

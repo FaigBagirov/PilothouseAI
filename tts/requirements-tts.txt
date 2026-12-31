@@ -1,0 +1,3 @@
+# Installed by install.ps1 / install.sh into tts/venv (torch itself is installed first from the CPU or CUDA wheel index).
+lameenc>=1.7
+numpy

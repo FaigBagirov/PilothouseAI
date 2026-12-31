@@ -1,0 +1,17 @@
+[package]
+name = "tinyasr-cli"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+# The library is fetched by fetch.py (pinned commit, SHA-256 of every file in sources.sha256). A cargo git dependency would
+# download the whole repository with all 48 models (about 1.7 GB); the plain source files are 0.6 MB.
+[dependencies]
+tinyasr = { path = "tinyasr-src" }
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16      # one large crate: with 1 unit the build did not finish in 10 min on a slow machine
+panic = "abort"
+strip = true

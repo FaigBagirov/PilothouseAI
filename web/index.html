@@ -1,0 +1,2775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>PilothouseAI - Chat</title>
+<link rel="stylesheet" href="/ui/scrollbars.css">
+<link rel="stylesheet" href="/ui/composer.css">
+<link rel="stylesheet" href="/ui/settings.css">
+<script src="/ui/mermaid_blocks.js"></script>
+<script src="/ui/common.js"></script>
+<script src="/ui/fileview.js"></script>
+<script src="/ui/settings.js"></script>
+<script src="/ui/dnd.js"></script>
+<script src="/ui/images.js"></script>
+<script src="/ui/panel.js"></script>
+<script src="/ui/notify.js"></script>
+<style>
+  /* Dark theme and base layout */
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #1e1f22; color: #e6e6e6;
+    font-family: system-ui, Segoe UI, Arial, sans-serif; font-size: 14px;
+  }
+  #app { display: flex; height: 100vh; }
+
+  /* Left sidebar */
+  #sidebar {
+    width: var(--sidebar-w, 260px); flex: 0 0 var(--sidebar-w, 260px); position: relative; background: #17181a;
+    border-right: 1px solid #2c2e33; display: flex; flex-direction: column;
+    padding: 8px; gap: 8px; overflow: hidden;
+  }
+  #newChat {
+    padding: 8px; background: #3a5bd9; color: #fff;
+    border: 0; border-radius: 6px; cursor: pointer;
+  }
+  #sessionList {
+    overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 4px;
+  }
+  .session { display: flex; align-items: center; background: #222428; border-radius: 6px; }
+  .session.active { background: #2f3a5e; }
+  .unread-dot { width:8px; height:8px; border-radius:50%; background:#888; flex:0 0 auto; margin:0 4px; }
+  .unread-dot.apr { background:#f2992e; box-shadow:0 0 0 2px rgba(242,153,46,.25); }
+  .s-group { cursor: pointer; user-select: none; }
+  .s-group:focus-visible { outline: 2px solid #3a5bd9; outline-offset: -2px; }
+  .s-group { font-size: 11px; font-weight: 700; color: #7f95b8; text-transform: uppercase; letter-spacing: .04em; padding: 8px 4px 2px; }
+  .s-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .s-snip { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #8a8f98; margin-top: 2px; }
+  .s-snip mark { background: #b5893a; color: #000; padding: 0 1px; border-radius: 2px; }
+  .s-time { font-size: 11px; color: #7a7f88; padding: 0 4px; flex: 0 0 auto; }
+  #sidebar.narrow .s-time, #sidebar.narrow .s-snip, #sidebar.narrow .s-group { display: none; }
+  .session-main {
+    flex: 1; text-align: left; background: none; border: 0; color: #e6e6e6;
+    padding: 8px; cursor: pointer; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+  }
+  #groupBar { flex-wrap: wrap; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #9aa; padding: 2px 2px 0; }
+  #groupBar button { white-space: nowrap; background: #2a2d33; color: #cfd3da; border: 1px solid #3a3d42; border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+  #sidebar.narrow #groupBar { display: none; }
+  .s-ghead { display: flex; align-items: center; cursor: pointer; }
+  .s-ghead .s-gname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .s-gtools { display: inline-flex; opacity: .35; }
+  .s-ghead:hover .s-gtools, .s-ghead:focus-within .s-gtools { opacity: 1; }
+  .s-gtools button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 4px; font-size: 11px; min-width: 22px; min-height: 22px; }
+  .s-gtools button:disabled { opacity: .25; cursor: default; }
+  .s-ghead .s-gread { flex: 0 0 auto; margin: 0 4px; white-space: nowrap; background: none; border: 1px solid #555; border-radius: 4px; color: inherit; cursor: pointer; padding: 0 6px; font-size: 11px; min-width: 22px; min-height: 22px; text-transform: none; }
+  .s-ghead .s-gread:disabled { opacity: .4; cursor: default; }
+  @media (hover: none) { .s-gtools { opacity: 1; } .s-gtools button, .s-ghead .s-gread { min-width: 36px; min-height: 36px; } }
+  .session-move { font-weight: 700; }
+  .s-menu { position: fixed; z-index: 60; min-width: 190px; background: #1e2024; border: 1px solid #3a3d42; border-radius: 8px; padding: 4px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+  .s-menu button { display: block; width: 100%; text-align: left; background: none; border: 0; color: #e6e6e6; padding: 8px 10px; border-radius: 6px; cursor: pointer; min-height: 36px; }
+  .s-menu button:hover, .s-menu button:focus-visible { background: rgba(255,255,255,.08); }
+  .session-del { background: none; border: 0; color: #999; cursor: pointer; padding: 4px 8px; }
+  .session-del:hover { color: #e66; }
+
+  /* Main column */
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #toggleSidebar, #panelIconBtn { display: inline-block; margin: 0; padding: 6px 10px; line-height: 1; }
+  #toggleSidebar svg, #panelIconBtn svg { display: block; }
+  #panelIconBtn .fill { display: none; }
+  #claudeLiveBtn { display: inline-flex; align-items: center; gap: 6px; }
+  #claudeMenuItem svg, #autoPlayToggle svg { vertical-align: -3px; }
+  #micBtn.rec { background: #7a1f1f; border-color: #e04848; color: #fff; animation: micpulse 1s ease-in-out infinite; }
+  #micCancelBtn { color: #ff8a8a; }
+  @keyframes micpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(224,72,72,.55); } 50% { box-shadow: 0 0 0 6px rgba(224,72,72,0); } }
+  #panelIconBtn.active .fill { display: inline; }
+  #app.sidebar-hidden #toggleSidebar .fill { display: none; }
+  /* very narrow sidebar: only the first letter of every chat stays visible */
+  #sidebar.narrow { padding: 8px 4px; }
+  #sidebar.narrow #sessionSearch { min-width: 0; width: 100%; box-sizing: border-box; padding: 6px 2px !important; text-align: center; }
+  #sidebar.narrow #newChat { padding: 8px 0; overflow: hidden; white-space: nowrap; }
+  #sidebar.narrow .session-del, #sidebar.narrow .unread-dot, #sidebar.narrow .fork-tag { display: none; }
+  #sidebar.narrow .session-main { padding: 8px 2px; text-align: center; text-overflow: clip; }
+  .resizer { position: absolute; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 5; touch-action: none; }
+  #sidebarResizer { right: 0; }
+  #panelResizer { left: 0; }
+  .resizer:hover, .resizer.drag { background: rgba(58, 91, 217, .45); }
+  #app.sidebar-hidden #sidebar { display: none; }
+  #topbar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding: 8px; border-bottom: 1px solid #2c2e33; background: #1a1b1e;
+  }
+  #topbar label { display: flex; gap: 4px; align-items: center; color: #bbb; }
+  select, input, textarea, button {
+    font: inherit; color: #e6e6e6; background: #26282c;
+    border: 1px solid #3a3d42; border-radius: 6px; padding: 6px;
+  }
+  #providerError { color: #ff6b6b; font-size: 12px; }
+  /* Top bar (ux step 3): chip + Claude + voice icon + menu; the model picker lives in a popover */
+  #topbar { position: relative; flex-wrap: nowrap; }
+  #topSpacer { flex: 1; }
+  #modelChip { max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #modelChip.warn::after { content: " ⚠"; color: #ff6b6b; }
+  #autoPlayToggle.off { opacity: 0.45; }
+  #moreWrap { position: relative; }
+  #moreMenu, #modelPopover {
+    display: none; position: absolute; z-index: 30; background: #1f2125; border: 1px solid #3a3d42;
+    border-radius: 8px; padding: 6px; flex-direction: column; gap: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.45);
+  }
+  #moreMenu { right: 0; top: calc(100% + 4px); min-width: 220px; gap: 2px; }
+  #modelPopover { left: 8px; top: 100%; width: min(440px, calc(100vw - 16px)); padding: 10px; }
+  #moreMenu.open, #modelPopover.open { display: flex; }
+  #moreMenu button { width: 100%; text-align: left; border: 0; background: transparent; padding: 8px; }
+  #moreMenu button:hover { background: #2c2f35; }
+  #claudeMenuItem { display: none !important; }
+  #modelPopover label { display: flex; justify-content: space-between; gap: 8px; align-items: center; color: #bbb; }
+  #modelPopover select { max-width: 260px; }
+
+  /* Chat area */
+  #chat { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .msg {
+    max-width: 80%; padding: 8px 12px; border-radius: 10px;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .msg.user { align-self: flex-end; background: #3a5bd9; color: #fff; }
+  .msg.assistant { align-self: flex-start; background: #2a2d31; }
+  .msg.error-msg { align-self: flex-start; background: #4a1f1f; color: #ff9b9b; }
+  .msg pre { background: #111; padding: 8px; border-radius: 6px; overflow-x: auto; margin: 6px 0; }
+  .msg code { font-family: Consolas, "Courier New", monospace; }
+  .tool {
+    align-self: flex-start; max-width: 80%; background: #202226;
+    border: 1px solid #2c2e33; border-radius: 8px; padding: 4px 8px;
+  }
+  .tool summary { cursor: pointer; color: #9ab; }
+  .tool pre { max-height: 300px; overflow: auto; white-space: pre-wrap; margin: 6px 0; }
+
+  /* Composer and status */
+  #chatWrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+  #newMsgBtn { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: #3a5bd9; color: #fff; border: 0; border-radius: 16px; padding: 6px 14px; box-shadow: 0 2px 10px rgba(0,0,0,.5); cursor: pointer; z-index: 3; }
+  /* answer formatting (ux step 6v) */
+  .md-p { margin: 0 0 6px; white-space: pre-wrap; word-break: break-word; }
+  .md-h { font-weight: 700; margin: 8px 0 4px; } .md-h1 { font-size: 1.25em; } .md-h2 { font-size: 1.15em; } .md-h3, .md-h4 { font-size: 1.05em; }
+  .md-list { margin: 0 0 6px; padding-left: 22px; } .md-list li { margin: 2px 0; }
+  .md-quote { border-left: 3px solid #3a5bd9; margin: 0 0 6px; padding: 2px 10px; color: #bcc; }
+  .md-tablewrap { overflow-x: auto; margin: 4px 0 8px; } .md-tablewrap table { border-collapse: collapse; }
+  .md-tablewrap th, .md-tablewrap td { border: 1px solid #3a3d42; padding: 4px 8px; text-align: left; } .md-tablewrap th { background: #26282c; }
+  .msg code { background: #26282c; padding: 1px 5px; border-radius: 4px; }
+  .msg a { color: #7fa6ff; }
+  .codeblock { margin: 6px 0; border: 1px solid #2c2e33; border-radius: 6px; overflow: hidden; }
+  .codehead { display: flex; justify-content: space-between; align-items: center; background: #202226; color: #9aa; padding: 2px 8px; font-size: 12px; }
+  .codehead button { background: none; border: 0; color: #9ab; cursor: pointer; padding: 2px 6px; }
+  .codeblock pre { margin: 0; padding: 8px; overflow-x: auto; }
+  .codeblock code { background: none; padding: 0; }
+  .mmright { display: inline-flex; align-items: center; gap: 4px; } .mmtog button.on { color: #dde1e7; font-weight: 600; }
+  .mmblock[data-view=diagram] pre, .mmblock[data-view=code] .mmd { display: none; }
+  .mmd { overflow-x: auto; padding: 8px; background: #1b1d22; } .mmd.mmwait, .mmerr { color: #8a919c; font-size: 12px; padding: 4px 10px; } .mmd svg { display: block; margin: 0 auto; }
+  #status { padding: 4px 12px; color: #9a9a9a; font-size: 12px; }
+  #status:empty { display: none; }
+  #status.error { color: #ff6b6b; }
+
+  /* Mobile: collapse the sidebar into an overlay */
+  @media (max-width: 700px) {
+    html, body { overflow-x: hidden; }
+    #app { height: 100vh; height: 100dvh; }
+    /* both panels slide over the chat; the backdrop closes them */
+    #sidebar, #app.sidebar-hidden #sidebar {
+      position: fixed; z-index: 30; top: 0; bottom: 0; left: 0; display: flex;
+      width: min(86vw, 340px) !important; flex: none !important;
+      transform: translateX(-100%); transition: transform .2s;
+    }
+    #sidebar.open { transform: none; box-shadow: 8px 0 24px rgba(0,0,0,.6); }
+    #app #rightPanel { position: fixed; z-index: 30; top: 0; bottom: 0; right: 0; width: min(92vw, 380px) !important; flex: none !important; box-shadow: -8px 0 24px rgba(0,0,0,.6); }
+    #navBackdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 25; }
+    #app.nav-open #navBackdrop { display: block; }
+    #toggleSidebar { display: inline-block; }
+    #panelIconBtn, .resizer { display: none; }
+    #claudeLiveBtn { display: none; }
+    #claudeMenuItem { display: block !important; }
+    #modelChip { max-width: 62%; }
+    /* touch targets of at least 44 px */
+    #topbar button, #moreMenu button { min-height: 44px; min-width: 44px; }
+    .msg { max-width: 94%; }
+    #modelPopover { left: 4px; right: 4px; width: auto; }
+  }
+
+  /* Right side panel */
+  #app { display: flex; height: 100vh; }
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
+  #rightPanel {
+    width: var(--panel-w, 320px); flex: 0 0 var(--panel-w, 320px); position: relative; background: #17181a;
+    border-left: 1px solid #2c2e33; display: none; flex-direction: column;
+    overflow: hidden;
+  }
+  #rightPanel.open { display: flex; }
+  #panelTabs { display: flex; border-bottom: 1px solid #2c2e33; background: #1a1b1e; }
+  #panelTabs button {
+    flex: 1; padding: 8px; background: none; border: 0; color: #999;
+    cursor: pointer; font: inherit; border-bottom: 2px solid transparent;
+  }
+  #panelTabs { overflow-x: auto; }
+  #panelTabs button .n { font-size: 11px; opacity: .7; margin-left: 4px; }
+  #panelTabs button.active { color: #e6e6e6; border-bottom-color: #3a5bd9; }
+  #panelTabs button:hover { color: #e6e6e6; }
+  #panelContent { flex: 1; overflow-y: auto; padding: 8px; }
+  .panel-tab { display: none; }
+  .panel-tab.active { display: block; }
+  .job-item { background: #222428; border: 1px solid #2c2e33; border-radius: 6px; padding: 8px; margin-bottom: 8px; }
+  .job-item .job-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .job-item .job-name { font-weight: 600; color: #e6e6e6; }
+  .job-item .job-status { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #333; }
+  .job-item .job-status.queued { background: #3a5bd9; }
+  .job-item .job-status.running { background: #d9a03a; }
+  .job-item .job-status.done { background: #2a7f4a; }
+  .job-item .job-status.failed { background: #a03a3a; }
+  .sub-card { cursor: pointer; } .sub-card:hover { border-color: #55585f; }
+  .sub-back { margin-bottom: 8px; }
+  .sub-msg { max-width: 100%; margin-bottom: 8px; font-size: 13px; }
+  .job-item .job-result { font-size: 12px; color: #aaa; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow-y: auto; }
+  .sub-time { color: #888; font-size: 11px; margin: 2px 0; }
+
+  /* Login overlay */
+  #loginOverlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+    flex-direction: column; gap: 12px;
+  }
+  #loginOverlay.open { display: flex; }
+  #loginBox { background: #1a1b1e; border: 1px solid #2c2e33; border-radius: 8px; padding: 24px; width: 100%; max-width: 360px; }
+  #loginBox h2 { margin: 0 0 16px; color: #e6e6e6; }
+  #loginBox input { width: 100%; padding: 10px; margin-bottom: 12px; font-size: 14px; }
+  #loginBox button { width: 100%; padding: 10px; background: #3a5bd9; color: #fff; border: 0; border-radius: 6px; cursor: pointer; font-size: 14px; }
+  #loginBox button:disabled { opacity: .5; cursor: default; }
+  #loginError { color: #ff6b6b; font-size: 13px; min-height: 18px; }
+
+  /* Approval modal */
+  #approvalModal {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+    display: none; align-items: center; justify-content: center; z-index: 101;
+    flex-direction: column; gap: 12px;
+  }
+  #approvalModal.open { display: flex; }
+  #approvalBox { background: #1a1b1e; border: 1px solid #2c2e33; border-radius: 8px; padding: 24px; width: 100%; max-width: 480px; }
+  #approvalBox h2 { margin: 0 0 12px; color: #e6e6e6; }
+  #approvalTool { font-family: Consolas, monospace; font-size: 13px; color: #9ab; background: #222428; padding: 8px; border-radius: 6px; margin-bottom: 8px; white-space: pre-wrap; word-break: break-all; }
+  #approvalArgs { font-family: Consolas, monospace; font-size: 12px; color: #aaa; background: #222428; padding: 8px; border-radius: 6px; margin-bottom: 16px; max-height: 200px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  #approvalBtns { display: flex; gap: 8px; justify-content: flex-end; }
+  #approvalBtns button { padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+  #approveBtn { background: #2e7d32; color: #fff; border: 0; }
+  #approveBtn:hover { background: #3a9d42; }
+  #denyBtn { background: #a03a3a; color: #fff; border: 0; }
+  #denyBtn:hover { background: #c04a4a; }
+
+  /* Fork/Revert buttons */
+  .msg.assistant { position: relative; }
+  .msg-actions { display: none; gap: 6px; align-items: center; position: relative; }
+  .msg.last-answer .msg-actions, .msg.show-actions .msg-actions { display: flex; }
+  .msg.assistant:not(.last-answer):not(.show-actions) .msg-actions { position: absolute; right: 8px; top: -14px; padding: 2px 4px; border: 1px solid #3a3d42; border-radius: 8px; background: #1f2125; box-shadow: 0 2px 8px rgba(0,0,0,.45); z-index: 4; }
+  .msg.assistant:not(.last-answer):not(.show-actions):hover .msg-actions, .msg-actions:focus-within { display: flex; }
+  .msg.user .msg-foot .msg-action-btn { display: none; }
+  .msg.user:hover .msg-foot .msg-action-btn, .msg.user.show-actions .msg-foot .msg-action-btn { display: block; }
+  .msg-actions .retry { display: none; }
+  .msg.last-answer .msg-actions .retry { display: inline-block; }
+  .msg-menu { display: none; position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 8; min-width: 230px; flex-direction: column; background: #1f2125; border: 1px solid #3a3d42; border-radius: 8px; padding: 4px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+  .msg-menu.open { display: flex; }
+  .msg-menu button { text-align: left; border: 0; background: transparent; padding: 8px; font-size: 13px; white-space: nowrap; }
+  .msg-menu button:hover { background: #2c2f35; }
+  @media (hover: none) { .msg-action-btn { min-width: 40px; min-height: 40px; font-size: 14px; } }
+  .msg-action-btn { font-size: 11px; padding: 4px 8px; background: #26282c; border: 1px solid #3a3d42; border-radius: 4px; color: #bbb; cursor: pointer; }
+  .msg-action-btn:hover { background: #3a3d42; color: #e6e6e6; }
+  .msg-action-btn:disabled { opacity: .5; cursor: default; }
+
+  /* Model label for assistant messages */
+  .msg-model { color: #888; font-size: 11px; margin-top: 2px; }
+  .msg-time { color: #8a8d93; font-size: 11px; white-space: nowrap; margin-right: auto; }
+  .msg-foot { display: flex; align-items: center; gap: 6px; margin-top: 4px; min-height: 16px; }
+  .msg-foot .msg-actions { margin-left: auto; }
+  .msg.user .msg-time { color: rgba(255,255,255,.78); }
+  .msg.user .msg-foot:not(:has(.msg-time)) .msg-action-btn:first-of-type { margin-left: auto; }   /* an old message without a time: the button still sits at the right */
+  .msg-stopped { color: #d9a441; font-size: 11px; margin-top: 2px; }
+  .msg.assistant.streaming::after { content: "▍"; color: #7f95b8; animation: blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  .tool-line { color: #8a8f98; font-size: 12px; padding: 2px 12px; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+  /* Action rows (parity with the Claude page): a command / tool call is one quiet line, a click opens the whole call and its result;
+     "thinking" rows hold the model's reasoning. Open state is remembered per call id. */
+  .act { align-self: flex-start; max-width: 100%; flex-shrink: 0; padding: 0 12px; margin: -3px 0; color: #8a8f98; font-size: 12px; }
+  .act .trow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+  .act.hasres .trow { cursor: pointer; user-select: none; }
+  .act.hasres .trow::before { content: "\25B8  "; opacity: .7; } .act.hasres.open .trow::before { content: "\25BE  "; }
+  .act .tres { margin: 2px 0 4px 14px; padding: 3px 8px; border-left: 2px solid #3a4150; font-family: Consolas, monospace; font-size: 11.5px; color: #9aa0aa; white-space: pre-wrap; word-break: break-word; max-height: 2.9em; overflow: hidden; cursor: pointer; }
+  .act.open .tres { max-height: 260px; overflow: auto; cursor: text; }
+  .act .tres.err { border-left-color: #c0504d; color: #ff9b97; }
+  .act.think .trow { font-style: italic; }
+  .toolrun { align-self: flex-start; max-width: 100%; flex-shrink: 0; display: flex; flex-direction: column; margin: -3px 0; }
+  .toolrun-head { display: flex; gap: 6px; align-items: center; max-width: 100%; padding: 4px 12px; min-height: 28px; box-sizing: border-box; color: #8a8f98; font-size: 12px; cursor: pointer; user-select: none; background: none; border: 0; text-align: left; font-family: inherit; }
+  .toolrun-head .t { flex: 0 0 auto; } .toolrun-head .last { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: .8; }
+  .toolrun:not(.open) > .act { display: none; }
+  .msg.status-msg { align-self: flex-start; background: none; border: 1px dashed #b8892f; color: #e0b050; font-size: 13px; }
+  .msg.status-msg button { margin-left: 8px; }
+  #navBack, #navFwd { min-width: 32px; }
+  #navBack:disabled, #navFwd:disabled { opacity: .4; }
+  #trashList .trrow { display: flex; gap: 8px; align-items: center; border-top: 1px solid #2c2e33; padding-top: 6px; } #trashList .trrow .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #trashList .trrow button { flex: 0 0 auto; }
+  #navList { position: fixed; z-index: 40; background: #1f2125; border: 1px solid #3a3d42; border-radius: 8px; padding: 4px; box-shadow: 0 6px 20px rgba(0,0,0,.45); display: none; flex-direction: column; max-width: 320px; }
+  #navList.open { display: flex; } #navList button { text-align: left; border: 0; background: transparent; padding: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #navList button:hover { background: #2c2f35; }
+  /* Logout button */
+  #logoutBtn { background: #333; color: #bbb; border: 1px solid #3a3d42; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  #logoutBtn:hover { background: #444; color: #e6e6e6; }
+
+  /* Pending images preview: shared rules in /ui/composer.css */
+  .pending-name {
+    font-size: 11px;
+    color: #aaa;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 64px;
+    text-align: center;
+    margin-top: 2px;
+  }
+  /* collapsible toolbar (UX.bindCollapse): collapsed = only the sidebar button, the model chip, the chevron and the menu */
+  #rowsToggle { min-width: 32px; padding: 0 8px; }
+  #main.rows-collapsed #navBack, #main.rows-collapsed #navFwd, #main.rows-collapsed #claudeLiveBtn, #main.rows-collapsed #autoPlayToggle, #main.rows-collapsed #panelIconBtn { display: none; }
+  @media (max-height: 600px) { #topbar { padding-top: 3px; padding-bottom: 3px; } #topbar button { min-height: 34px; } #status { padding-top: 1px; padding-bottom: 1px; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="navBackdrop"></div>
+  <div id="navList" role="menu"></div>
+  <aside id="sidebar">
+    <input id="sessionSearch" placeholder="Search chats..." style="padding:8px;border-radius:6px;border:1px solid #3a3d42;background:#26282c;color:#e6e6e6;">
+    <button id="newChat">New chat</button>
+    <div id="groupBar"><button id="newGroupBtn" title="Create a group of chats">＋ Group</button><button id="collapseAll" type="button" aria-label="Collapse all groups">▾ Collapse all</button><label title="Show archived chats"><input type="checkbox" id="showArchived"> archived</label></div>
+    <div id="sessionList"></div>
+    <div id="sidebarResizer" class="resizer" title="Drag to change the width; double-click resets it"></div>
+  </aside>
+
+  <main id="main">
+    <div id="topbar">
+      <button id="toggleSidebar" title="Show or hide the chat list" aria-label="Show or hide the chat list"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect class="fill" x="2.2" y="3.2" width="3.6" height="9.6" fill="currentColor" stroke="none" opacity=".45"/><rect x="1.5" y="2.5" width="13" height="11" rx="1.6"/><line x1="6" y1="2.5" x2="6" y2="13.5"/></svg></button>
+      <button id="navBack" title="Back to the previously opened chat (long-press or right-click: list)" aria-label="Back to the previous chat" disabled>←</button><button id="navFwd" title="Forward to the next chat in the history" aria-label="Forward to the next chat" disabled>→</button>
+      <button id="claudeLiveBtn" title="Claude sessions" aria-label="Claude" onclick="location.href='/claude/live'"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3h11v7.5h-6.2L4.5 13v-2.5h-2z"/></svg> Claude</button>
+      <button id="modelChip" title="Choose agent and model" aria-haspopup="true" aria-expanded="false">agent · model ▾</button>
+      <button id="rowsToggle" type="button" aria-label="Show or hide the toolbar buttons">▴</button>
+      <span id="topSpacer"></span>
+      <button id="autoPlayToggle" class="tts-ctl" title="Auto-play answers" aria-label="Auto-play answers"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6v4h2.6L9 13V3L5.1 6z"/><path d="M11.2 5.6a3.4 3.4 0 0 1 0 4.8"/><path d="M12.9 3.8a6 6 0 0 1 0 8.4"/></svg></button>
+      <button id="panelIconBtn" title="Panel: subagents and messages" aria-label="Panel: subagents and messages"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect class="fill" x="10.2" y="3.2" width="3.6" height="9.6" fill="currentColor" stroke="none" opacity=".45"/><rect x="1.5" y="2.5" width="13" height="11" rx="1.6"/><line x1="10" y1="2.5" x2="10" y2="13.5"/></svg></button>
+      <div id="moreWrap">
+        <button id="moreBtn" title="Menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false">⋯</button>
+        <div id="moreMenu" role="menu">
+          <button id="claudeMenuItem" role="menuitem" onclick="location.href='/claude/live'"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3h11v7.5h-6.2L4.5 13v-2.5h-2z"/></svg> Claude</button>
+          <button id="panelToggle" role="menuitem" title="Panel">▸ Panel</button>
+          <button id="galleryBtn" role="menuitem" title="All images of this chat">🖼 Images of this chat</button>
+          <button id="settingsBtn" role="menuitem">⚙ Settings…</button>
+        </div>
+      </div>
+      <div id="modelPopover" role="dialog" aria-label="Choose agent and model">
+        <label>agent <select id="agentSel"></select></label>
+        <label>provider <select id="providerSel"></select></label>
+        <label>model <select id="modelSel"></select></label>
+        <label id="effortRow" style="display:none">effort <select id="effortSel" title="Reasoning effort (only for models that support it)"><option value="">default</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label>
+        <input id="modelFilter" placeholder="filter models">
+        <label><input type="checkbox" id="freeOnly" checked> free only (OpenRouter)</label>
+        <button id="refreshProviders">Refresh list</button>
+        <div id="providerError" style="display:none;"></div>
+      </div>
+    </div>
+
+    <div id="chatWrap"><div id="chat" role="log" aria-live="polite" aria-label="Conversation"></div><button id="newMsgBtn" style="display:none" aria-label="To new messages">↓ new</button></div>
+
+    <div id="status" role="status" aria-live="polite"></div>
+    <div id="pendingImages"></div>
+    <div id="composer" class="composer">
+      <input type="file" id="fileInput" style="display:none" multiple>
+      <button id="attachBtn" title="Attach a file" aria-label="Attach a file"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.6 7.4 7.5 12.5a3 3 0 0 1-4.2-4.2l5.6-5.6a2 2 0 0 1 2.8 2.8L6.1 11.1a1 1 0 0 1-1.4-1.4l4.9-4.9"/></svg></button>
+      <button id="micBtn" title="Record voice" aria-label="Record voice"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0"/><line x1="8" y1="12.5" x2="8" y2="14.5"/><line x1="5.5" y1="14.5" x2="10.5" y2="14.5"/></svg></button>
+      <button id="micCancelBtn" title="Cancel recording" aria-label="Cancel recording" style="display:none">✕</button>
+      <textarea id="input" rows="1" aria-label="Message" placeholder="Type a message..."></textarea>
+      <button id="send">Send</button>
+    </div>
+  </main>
+
+  <aside id="rightPanel">
+    <div id="panelResizer" class="resizer" title="Drag to change the width; double-click resets it"></div>
+    <div id="panelTabs" role="tablist" aria-label="Chat panel">
+      <button class="tab-btn" role="tab" data-tab="img">Images</button>
+      <button class="tab-btn" role="tab" data-tab="files">Files</button>
+      <button class="tab-btn" role="tab" data-tab="links">Links</button>
+      <button class="tab-btn" role="tab" data-tab="subagents">Subagents</button>
+      <button class="tab-btn" role="tab" data-tab="term">Terminal</button>
+    </div>
+    <div id="panelContent">
+      <div id="tab-img" class="panel-tab"></div>
+      <div id="tab-files" class="panel-tab"></div>
+      <div id="tab-links" class="panel-tab"></div>
+      <div id="tab-subagents" class="panel-tab"></div>
+      <div id="tab-term" class="panel-tab"></div>
+    </div>
+  </aside>
+</div>
+
+<div id="loginOverlay">
+  <div id="loginBox">
+    <h2>Login</h2>
+    <input type="password" id="loginPassword" placeholder="Password" autocomplete="current-password">
+    <button id="loginSubmit">Log in</button>
+    <div id="login2fa" style="display:none">
+      <div style="color:#aaa;font-size:13px;margin-bottom:8px">Second step. Enter the 6-digit code from your authenticator app, or one of your backup codes.</div>
+      <input type="text" id="loginCode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456 or a backup code" maxlength="20">
+      <label style="display:block;color:#bbb;font-size:13px;margin-bottom:10px"><input type="checkbox" id="loginRemember"> Remember this device for 30 days</label>
+      <button id="loginCodeSubmit">Verify</button>
+      <button id="loginPasskey" style="display:none;margin-top:8px;background:#333">Use a passkey</button>
+      <div id="passkeyHint" style="color:#aaa;font-size:12px;margin-top:6px"></div>
+    </div>
+    <div id="loginError"></div>
+  </div>
+</div>
+
+<div id="approvalModal">
+  <div id="approvalBox">
+    <h2>Permission required</h2>
+    <div id="approvalTool"></div>
+    <div id="approvalArgs"></div>
+    <div id="approvalBtns">
+      <button id="denyBtn">Deny</button>
+      <button id="alwaysBtn" style="display:none" title="Remember this exact command; it will run without asking next time">Always allow this exact command</button>
+      <button id="approveBtn">Allow once</button>
+    </div>
+  </div>
+</div>
+
+<div id="setDialog" role="dialog" aria-modal="true" aria-labelledby="setTitleH">
+  <div id="setBox">
+    <div class="sw-head"><button id="setBack" type="button" aria-label="Back to the list of settings">←</button><h3 id="setTitleH">Settings</h3><button id="setClose" type="button" aria-label="Close settings">✕</button></div>
+    <div class="sw-body">
+    <div class="sw-nav"><input id="setSearch" type="search" name="settings-search" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="Search settings…" aria-label="Search settings"><div id="setTabs" role="tablist" aria-label="Settings categories"></div><div id="setHits"></div></div>
+    <div class="sw-content">
+    <div class="setpane" id="paneVoice" data-cat="voice"></div>
+    <div class="setpane" id="paneNot" data-cat="not">
+      <h4 class="set-find" data-words="notifications sound push alerts">Notifications</h4>
+      <div id="notBox"></div>
+    </div>
+    <div class="setpane" id="paneData" data-cat="chat">
+      <div class="set-row" data-words="internet web access search"><div class="set-text"><div class="set-name">Internet access</div><div class="set-sub">The model may search and read pages</div></div><div class="set-ctl"><button type="button" id="webAccessToggle" role="switch" aria-checked="false" aria-label="Internet access">Off</button></div></div>
+      <div class="set-row set-col" data-words="folder settings project workdir"><div class="set-text"><div class="set-name">Project folder</div><div class="set-sub">The folder the chat works in</div></div><div class="set-ctl"><input id="workdir" placeholder="project folder" aria-label="Project folder"></div></div>
+      <div id="settingsInfo" class="set-sub"></div>
+      <div class="set-find set-sub" data-words="shell commands always allowed permissions">Always-allowed shell commands (exact text; everything else asks every time):</div>
+      <div id="bashAllowList" style="font-size:12px;"></div>
+    </div>
+    <div class="setpane" id="paneSec" data-cat="sec">
+      <div class="set-row" id="logoutRow" style="display:none" data-words="log out logout sign out"><div class="set-text"><div class="set-name">Log out</div><div class="set-sub">Sign this device out of the page</div></div><div class="set-ctl"><button id="logoutBtn" type="button" title="Log out" style="display:none">Log out</button></div></div>
+      <div class="set-sub">Second factor, passkeys and remembered devices: <a href="/claude/live" style="color:inherit">Claude sessions</a> → Settings → Security.</div>
+    </div>
+    <div class="setpane" id="paneTrash" data-cat="trash">
+      <h4 class="set-find" data-words="trash deleted restore">Trash (deleted chats)</h4>
+      <div id="trashInfo" class="set-sub"></div>
+      <div id="trashList"></div>
+    </div>
+    </div>
+    </div>
+    <div id="setStatus" role="status"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // localStorage keys for the persisted UI state
+  var UXKEY = { sw: "ux_sidebar_w", pw: "ux_panel_w", so: "ux_sidebar_open", po: "ux_panel_open" };
+  var LS = { agent: "chat_agent", provider: "chat_provider", model: "chat_model", session: "chat_session", autoPlay: "chat_autoplay", workdir: "workdir" };
+
+  var agents = {};          // key -> {name, model}
+  var providers = [];       // array of provider objects
+  var currentSession = null; // active session id
+  var sending = false;      // guards against double submits
+  var authToken = null;     // JWT token from localStorage
+  var panelPollTimers = {}; // polling timers for right panel
+  var currentSearchQuery = ""; // search term for highlighting in openSession
+  var autoPlayEnabled = false;  // auto-play TTS toggle, persisted in localStorage; off unless switched on on this device
+  var activeAudio = null;
+  var activeAudioBtn = null;
+  var activeAudioText = null;
+  var pendingImages = []; // array of {file, dataUrl} objects waiting to be sent
+  var pendingApproval = null; // { request_id, tool, args, body } for approval flow
+  var lastUserMessage = null;
+  var seenUpdated = {};
+
+  function isVisionModel(name) {
+    var hints = ["vl", "vision", "flash", "gemini", "qwen", "gpt-4o", "gpt-4.1", "claude", "llava", "pixtral", "reka", "ling-3.0-flash"];
+    var m = (name || "").toLowerCase();
+    return hints.some(function (h) { return m.indexOf(h) !== -1; });
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  // ---- Auth / Token handling ----
+  function getToken() { return localStorage.getItem("ws_token"); }
+  function setToken(t) { authToken = t; if (t) localStorage.setItem("ws_token", t); else localStorage.removeItem("ws_token"); }
+  function clearToken() { setToken(null); }
+
+  function authHeaders() {
+    var h = { "Content-Type": "application/json" };
+    if (authToken) h["Authorization"] = "Bearer " + authToken;
+    return h;
+  }
+
+  function showLoginOverlay(show) {
+    $("loginOverlay").classList.toggle("open", show);
+    $("loginError").textContent = "";
+    $("loginPassword").value = "";
+  }
+
+  // ---- Approval modal ----
+  function playClick() {
+    try {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 800;
+      gain.gain.value = 0.05;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.08);
+    } catch (e) {}
+  }
+
+  function showApprovalModal(requestId, tool, args) {
+    $("approvalTool").textContent = "Tool: " + tool;
+    $("approvalArgs").textContent = JSON.stringify(args, null, 2);
+    $("alwaysBtn").style.display = tool === "run_bash" ? "" : "none";
+    $("approvalModal").classList.add("open");
+    playClick();
+    // approval cue (sound, vibration on phones) and, when enabled, a system notification: ui/notify.js
+    Notify.show("approvals", "Approval needed: " + tool, JSON.stringify(args || {}).slice(0, 160), "fa:" + requestId, currentSession ? "/?s=" + encodeURIComponent(currentSession) : "/");      // the approval sound plays even with notifications off (it has its own switch)
+  }
+
+  function hideApprovalModal() {
+    $("approvalModal").classList.remove("open");
+    $("approvalTool").textContent = "";
+    $("approvalArgs").textContent = "";
+  }
+
+  // After a login redirect from another page (/?next=/claude/live) go back there. Only same-site absolute paths are accepted.
+  function goNext() {
+    var nx = new URLSearchParams(location.search).get("next");
+    // Reject control characters (a TAB or newline inside "//" is dropped by the browser and becomes //evil.com) and backslashes,
+    // then resolve the address and accept only the same origin: this closes the open redirect.
+    if (!nx || nx.charAt(0) !== "/" || /[\x00-\x1f\x7f\\]/.test(nx)) { return false; }
+    var u;
+    try { u = new URL(nx, location.origin); } catch (e) { return false; }
+    if (u.origin !== location.origin) { return false; }
+    location.href = u.pathname + u.search + u.hash;
+    return true;
+  }
+  function showLogoutBtn(show) { $("logoutBtn").style.display = show ? "inline-block" : "none"; $("logoutRow").style.display = show ? "" : "none"; }
+
+  function checkAuth() {
+    return api("/api/auth/check").then(function (data) {
+      if (!data.auth_enabled) {
+        // Auth disabled on backend - proceed without token
+        clearToken();
+        showLoginOverlay(false);
+        showLogoutBtn(false);
+        return true;
+      }
+      // Auth enabled - the token must be accepted by the server (a stale token used to bounce /claude/live <-> / forever)
+      if (authToken && data.authed !== false) {
+        // Token exists, api() will include it; if invalid, 401 will be handled there
+        showLoginOverlay(false);
+        showLogoutBtn(true);
+        return true;
+      }
+      // No (valid) token - show login
+      if (authToken) { clearToken(); }
+      showLoginOverlay(true);
+      showLogoutBtn(false);
+      return false;
+    }).catch(function (err) {
+      // Network error or 401
+      if (err.message && err.message.indexOf("401") !== -1) {
+        clearToken();
+        showLoginOverlay(true);
+        showLogoutBtn(false);
+      } else {
+        setError("Auth check failed: " + err.message);
+      }
+      return false;
+    });
+  }
+
+  // ---- second login step (authenticator code / backup code / passkey) ----
+  var loginTicket = null;
+  function show2fa(on, methods) {
+    $("login2fa").style.display = on ? "block" : "none";
+    $("loginPassword").style.display = $("loginSubmit").style.display = on ? "none" : "";
+    if (on) {
+      var pk = !!(methods && methods.passkey);
+      $("loginPasskey").style.display = pk ? "block" : "none";
+      $("passkeyHint").textContent = pk && !(window.isSecureContext && window.PublicKeyCredential && !/^[0-9.]+$|^\[/.test(location.hostname))
+        ? "Passkeys work only on https (or http://localhost) with a host name. This page is plain http or an IP address, so use the code instead." : "";
+      $("loginCode").value = ""; $("loginCode").focus();
+    }
+  }
+  function b64u(buf) { var s = ""; new Uint8Array(buf).forEach(function (b) { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  function unb64u(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) { s += "="; } var bin = atob(s), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) { a[i] = bin.charCodeAt(i); } return a.buffer; }
+  function afterLogin(data) {
+    setToken(data.token || "");
+    show2fa(false);
+    if (goNext()) { return; }
+    showLoginOverlay(false);
+    showLogoutBtn(data.auth_enabled ? true : false);
+    restoreRightPanel();
+    return loadAgents().then(refreshSessions).then(function () { return startSession(); });
+  }
+  function verify2fa() {
+    var code = $("loginCode").value.trim();
+    if (!code) { $("loginError").textContent = "Enter the code"; return; }
+    var btn = $("loginCodeSubmit"); btn.disabled = true;
+    api("/api/auth/2fa/verify", { method: "POST", body: JSON.stringify({ ticket: loginTicket, code: code, remember: $("loginRemember").checked }) })
+      .then(afterLogin).catch(function (err) { $("loginError").textContent = err.message || "Verification failed"; if (/expired/.test(err.message || "")) { show2fa(false); } })
+      .then(function () { btn.disabled = false; });
+  }
+  function usePasskey() {
+    if (!(window.isSecureContext && window.PublicKeyCredential && !/^[0-9.]+$|^\[/.test(location.hostname))) { $("loginError").textContent = "Passkeys need https or localhost."; return; }
+    var pkCid = "";
+    api("/api/auth/passkey/begin", { method: "POST", body: JSON.stringify({ ticket: loginTicket }) }).then(function (o) {
+      pkCid = o.challenge_id;
+      var pk = o.publicKey; pk.challenge = unb64u(pk.challenge); pk.allowCredentials.forEach(function (c) { c.id = unb64u(c.id); });
+      return navigator.credentials.get({ publicKey: pk });
+    }).then(function (cred) {
+      var r = cred.response;
+      return api("/api/auth/passkey/finish", { method: "POST", body: JSON.stringify({ ticket: loginTicket, challenge_id: pkCid, remember: $("loginRemember").checked, credential: {
+        id: cred.id, response: { clientDataJSON: b64u(r.clientDataJSON), authenticatorData: b64u(r.authenticatorData), signature: b64u(r.signature) } } }) });
+    }).then(afterLogin).catch(function (err) { $("loginError").textContent = (err && err.message) || "Passkey failed"; });
+  }
+  function doLogin() {
+    var pwd = $("loginPassword").value;
+    if (!pwd) { $("loginError").textContent = "Enter the password"; return; }
+    var btn = $("loginSubmit");
+    btn.disabled = true;
+    btn.textContent = "Logging in...";
+    api("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pwd }) })
+      .then(function (data) {
+        if (data.ok && data.need_2fa) { loginTicket = data.ticket; show2fa(true, data.methods); return; }
+        if (data.ok) {
+          setToken(data.token || "");
+          if (goNext()) { return; }
+          showLoginOverlay(false);
+          showLogoutBtn(data.auth_enabled ? true : false);
+          // Load agents and sessions after successful login
+          restoreRightPanel();
+          return loadAgents().then(refreshSessions).then(function () {
+            var saved = localStorage.getItem(LS.session);
+            return startSession();
+          });
+        } else {
+          $("loginError").textContent = data.error || "Wrong password";
+        }
+      })
+      .catch(function (err) {
+        $("loginError").textContent = err.message || "Login error";
+      })
+      .then(function () {
+        btn.disabled = false;
+        btn.textContent = "Log in";
+      });
+  }
+
+  function doLogout() {
+    var done = function () { clearToken(); location.reload(); };
+    api("/api/auth/logout", { method: "POST" }).then(done, done);     // the server revokes this token
+  }
+
+  // ---- Fork / Revert / Read Aloud ----
+  function forkSession(messageIndex) {
+    if (!currentSession) return;
+    api("/api/sessions/" + encodeURIComponent(currentSession) + "/fork", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message_index: messageIndex })
+    }).then(function (data) {
+      if (data && data.ok && data.id) {
+        return refreshSessions().then(function () { return openSession(data.id); });
+      }
+    }).catch(function (err) { setError("Fork failed: " + err.message); });
+  }
+
+  function revertSession(messageIndex) {
+    if (!currentSession) return;
+    if (!confirm("Roll the chat back to this message? All later messages will be deleted.")) return;
+    api("/api/sessions/" + encodeURIComponent(currentSession) + "/revert", {
+      method: "POST",
+      body: JSON.stringify({ message_index: messageIndex })
+    }).then(function (data) {
+      if (data && data.ok) {
+        return openSession(currentSession);
+      }
+    }).catch(function (err) { setError("Revert failed: " + err.message); });
+  }
+
+  function setSpeakState(btn, state) {
+    if (!btn) return;
+    if (state === "playing") {
+        btn.style.backgroundColor = "#2e7d32";
+        btn.style.borderRadius = "4px";
+    } else if (state === "paused") {
+        btn.style.backgroundColor = "#b26a00";
+        btn.style.borderRadius = "4px";
+    } else {
+        btn.style.backgroundColor = "";
+    }
+  }
+
+  // Auto-play (ux step 7a): a fresh answer is read aloud when the speaker switch is on. Before, only an answer in which the model itself
+  // called the voice tool had audio, so the switch looked "on" but did nothing for normal answers.
+  function autoSpeak(bubble, answer, data) {
+    if (!autoPlayEnabled || !answer) { return; }
+    try {
+      if (data && data.audio_path) {
+        new Audio("/tts/" + String(data.audio_path).split("/").pop()).play();
+      } else {
+        var btn = bubble.querySelector(".msg-actions .msg-action-btn");   // the first action button is the speaker
+        readAloud(answer, btn);
+      }
+    } catch (e) {}
+  }
+  function readAloud(text, btn) { return UX.speak(text, btn, api, { session: currentSession || "", label: chatLabel }); }
+  var chatLabel = "";   // the sentence player lives in ui/common.js
+
+  // ---- Right Panel ----
+  function togglePanel() {
+    var panel = $("rightPanel");
+    var isOpen = panel.classList.toggle("open");
+    uxSet(UXKEY.po, isOpen ? "1" : "0");
+    if (window.innerWidth <= 700) { $("sidebar").classList.remove("open"); $("app").classList.toggle("nav-open", isOpen); }
+    if (isOpen) { reclampPanels(); }
+    if ($("panelIconBtn")) { $("panelIconBtn").classList.toggle("active", isOpen); }
+    if (isOpen) {
+      startPanelPolling();
+    } else {
+      stopPanelPolling();
+    }
+  }
+
+  // Side panel tabs (same lists as the Claude page, ui/panel.js): Images, Files, Links, Subagents, Terminal (read-only list of the model's commands).
+  // A file name opens the read-only viewer only when it lies inside [fs] roots (UX.fsPathEl; /fs checks again); nothing else opens files.
+  var PANEL_TABS = ["img", "files", "links", "subagents", "term"];
+  var curTab = PANEL_TABS.indexOf(uxGet("ux_chat_ptab")) >= 0 ? uxGet("ux_chat_ptab") : "img", chatAssets = null, assetHash = {}, assetLoading = false, assetSid = null;
+  function switchTab(name) {
+    if (PANEL_TABS.indexOf(name) < 0) { name = "img"; }
+    curTab = name; uxSet("ux_chat_ptab", name);
+    PANEL_TABS.forEach(function (t) {
+      $("tab-" + t).classList.toggle("active", t === name);
+      var btn = document.querySelector('#panelTabs button[data-tab="' + t + '"]');
+      if (btn) { btn.classList.toggle("active", t === name); btn.setAttribute("aria-selected", t === name ? "true" : "false"); }
+    });
+    if (name === "subagents") { loadSubagentsAndJobs(); } else { loadChatAssets(true); }
+  }
+  function assetList(k) { var d = chatAssets, v = d && d[k]; return Array.isArray(v) ? v : []; }
+  function paintAssetCounts() {
+    var d = chatAssets;
+    Array.prototype.forEach.call(document.querySelectorAll("#panelTabs button"), function (b) {
+      var k = b.dataset.tab, n = d ? (k === "img" ? assetList("images").filter(function (r) { return r && r.ok; }).length : k === "files" ? assetList("files").length : k === "links" ? assetList("links").length : k === "term" ? assetList("commands").length : 0) : 0;
+      var sp = b.querySelector(".n"); if (!sp) { sp = document.createElement("span"); sp.className = "n"; b.appendChild(sp); }
+      sp.textContent = n > 0 ? String(n) : "";
+    });
+  }
+  function paintAssets() {
+    var d = chatAssets, t = curTab; if (!d || t === "subagents" || !window.PanelUI) { return; }
+    var part = assetList(t === "img" ? "images" : t === "files" ? "files" : t === "links" ? "links" : "commands");
+    var h = JSON.stringify(part.map(function (r) { return [r.path || r.url || r.id, r.ok, r.written, r.out == null ? 0 : String(r.out).length, r.error]; }));
+    if (assetHash[t] === h) { return; }
+    assetHash[t] = h;
+    var box = $("tab-" + t), top = $("panelContent").scrollTop;
+    if (t === "img") { PanelUI.images(box, part); }
+    else if (t === "files") { PanelUI.files(box, part); }
+    else if (t === "links") { PanelUI.links(box, part); }
+    else { PanelUI.term(box, part); }
+    $("panelContent").scrollTop = top;
+  }
+  function loadChatAssets(force) {
+    if (!currentSession || assetLoading || !$("rightPanel").classList.contains("open") || curTab === "subagents") { return; }
+    var sid = currentSession; assetLoading = true;
+    if (assetSid !== sid) { chatAssets = null; assetHash = {}; assetSid = sid; PANEL_TABS.forEach(function (t) { if (t !== "subagents") { $("tab-" + t).textContent = ""; } }); paintAssetCounts(); }
+    api("/api/sessions/" + encodeURIComponent(sid) + "/assets").then(function (d) {
+      assetLoading = false; if (sid !== currentSession) { return; }
+      if (force) { assetHash = {}; }
+      chatAssets = d; paintAssetCounts(); paintAssets();
+    }, function () { assetLoading = false; });
+  }
+
+  function startPanelPolling() {
+    stopPanelPolling();
+    panelPollTimers.subagents = setInterval(function () {
+      if ($("rightPanel").classList.contains("open") && $("tab-subagents").classList.contains("active")) {
+        loadSubagentsAndJobs();
+      }
+    }, 3000);
+    panelPollTimers.assets = setInterval(function () { if (curTab !== "subagents" && !document.hidden) { loadChatAssets(false); } }, 6000);
+    switchTab(curTab);                                // first load of the tab that was open last
+  }
+
+  function stopPanelPolling() {
+    Object.keys(panelPollTimers).forEach(function (k) { clearInterval(panelPollTimers[k]); });
+    panelPollTimers = {};
+  }
+
+  var subCur = null, subHash = "";
+  function subWhen(ts) { if (!ts) { return ""; } var d = new Date(ts * 1000); return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); }
+  var SUB_STATE = { queued: "queued", running: "running", waiting_approval: "waiting for permission", done: "finished", failed: "error" };
+  // Subagents may ask for permission while they work in the background: show the same approval card as the main chat.
+  function pollSubagentApprovals() {
+    if (!currentSession || pendingApproval) { return; }
+    var sid = currentSession;
+    api("/api/sessions/" + encodeURIComponent(sid) + "/approvals").then(function (d) {
+      var a = (d.approvals || [])[0];
+      if (!a || pendingApproval || sid !== currentSession) { return; }
+      pendingApproval = { request_id: a.request_id, tool: a.tool, args: a.args, sub: true };
+      showApprovalModal(a.request_id, "subagent «" + (a.name || a.job_id) + "» → " + a.tool, a.args);
+    }).catch(function () {});
+  }
+  // Runs whether the right panel is open or not; does nothing until a chat is open (so nothing is requested before login).
+  setInterval(pollSubagentApprovals, 4000);
+  function loadSubagentsAndJobs() {
+    var box = $("tab-subagents");
+    if (!currentSession) { box.textContent = "No active chat"; return; }
+    var sid = currentSession;
+    api("/api/sessions/" + encodeURIComponent(sid) + "/subagents").then(function (d) {
+      if (sid !== currentSession) { return; }
+      renderSubagents(d.subagents || []);
+    }).then(function () { subFails = 0; }, function (err) { if (++subFails >= 2) { setError("Subagents load failed: " + err.message); } });   // one failed poll stays quiet
+  }
+  var subFails = 0;
+
+  function renderSubagents(rows) {
+    var box = $("tab-subagents");
+    var hash = JSON.stringify(rows.map(function (r) { return [r.id, r.status, r.finished, r.depth]; })) + "|" + (subCur || "");
+    if (hash === subHash) { return; }
+    subHash = hash;
+    box.textContent = "";
+    var cur = null;
+    rows.forEach(function (r) { if (r.id === subCur) { cur = r; } });
+    if (subCur && !cur) { subCur = null; }
+    if (cur) {
+      var back = document.createElement("button"); back.className = "sub-back"; back.textContent = "← All subagents";
+      back.onclick = function () { subCur = null; subHash = ""; renderSubagents(rows); };
+      box.appendChild(back);
+      var head = document.createElement("div"); head.className = "job-header";
+      var nm = document.createElement("span"); nm.className = "job-name"; nm.textContent = cur.name || cur.id;
+      var st = document.createElement("span"); st.className = "job-status " + (cur.status || "queued"); st.textContent = SUB_STATE[cur.status] || cur.status;
+      head.appendChild(nm); head.appendChild(st); box.appendChild(head);
+      var q = document.createElement("div"); q.className = "msg user sub-msg"; q.textContent = ""; renderMarkdown(q, "**Task**\n\n" + (cur.task || "")); box.appendChild(q);
+      var a = document.createElement("div"); a.className = "msg assistant sub-msg";
+      if (cur.status === "done") { renderMarkdown(a, String(cur.result == null ? "" : cur.result)); }
+      else if (cur.status === "failed") { renderMarkdown(a, "**Error**\n\n" + String(cur.error || "")); }
+      else { a.textContent = "Working… the answer will appear here."; }
+      box.appendChild(a);
+      return;
+    }
+    if (!rows.length) { box.textContent = "No subagents in this chat"; return; }
+    // chain order: newest root first, each followed by its children (indented by level)
+    var byParent = {}, roots = [];
+    rows.forEach(function (r) { if (r.parent_id) { (byParent[r.parent_id] = byParent[r.parent_id] || []).push(r); } else { roots.push(r); } });
+    roots.sort(function (x, y) { return (y.created || 0) - (x.created || 0); });
+    var ordered = [];
+    (function walk(list) { list.forEach(function (r) { ordered.push(r); walk(byParent[r.id] || []); }); })(roots);
+    ordered.forEach(function (r) {
+      var div = document.createElement("div"); div.className = "job-item sub-card"; div.tabIndex = 0;
+      div.style.marginLeft = Math.min(((r.depth || 1) - 1) * 14, 70) + "px";
+      var head = document.createElement("div"); head.className = "job-header";
+      var nm = document.createElement("span"); nm.className = "job-name"; nm.textContent = "L" + (r.depth || 1) + " · " + (r.name || r.id);
+      var st = document.createElement("span"); st.className = "job-status " + (r.status || "queued"); st.textContent = SUB_STATE[r.status] || r.status;
+      head.appendChild(nm); head.appendChild(st); div.appendChild(head);
+      var tk = document.createElement("div"); tk.className = "job-result"; tk.textContent = (r.task || "").slice(0, 160); div.appendChild(tk);
+      var tm = document.createElement("div"); tm.className = "sub-time"; tm.textContent = subWhen(r.created) + (r.finished ? " – " + subWhen(r.finished) : ""); div.appendChild(tm);
+      var open = function () { subCur = r.id; subHash = ""; renderSubagents(rows); };
+      div.onclick = open; div.onkeydown = function (e) { if (e.key === "Enter") { open(); } };
+      box.appendChild(div);
+    });
+  }
+
+  function escapeHtml(text) {
+    var div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // Render pending image thumbnails in the composer preview area.
+  function renderPendingImages() {
+    UX.renderAttachPreview($("pendingImages"), pendingImages.map(function (e) { return e.file; }), function (i) { pendingImages.splice(i, 1); renderPendingImages(); });
+  }
+
+  // Add a file to the pending images list and re-render.
+  function addPendingImage(file) {
+    if (!file || !file.type || file.type.indexOf("image") !== 0) return;
+    var entry = { file: file, dataUrl: null };
+    pendingImages.push(entry);
+    // Read as data URL for vision models (set by reference below)
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      entry.dataUrl = e.target.result;
+    };
+    reader.readAsDataURL(file);
+    renderPendingImages();
+  }
+
+  // Detect _pics/... image references in text and append clickable <a> links to container.
+  function picPaths(text) {
+    var m = String(text).match(/_pics\/[A-Za-z0-9._-]+\.(?:png|jpg|jpeg|gif|webp|bmp)/gi) || [], seen = {}, out = [];
+    m.forEach(function (p) { if (!seen[p]) { seen[p] = 1; out.push(p); } });
+    return out;
+  }
+  function renderImageIfPath(container, text) {
+    var paths = picPaths(text);
+    if (!paths.length) { return; }
+    if (window.ImgUI) { ImgUI.thumbs(container, paths); return; }          // thumbnails, fullscreen viewer, gallery (ui/images.js, same as the Claude page)
+    var matches = paths;
+    matches.forEach(function (relPath) {
+      var a = document.createElement("a");
+      a.href = "/pics/" + relPath.split("/").pop();
+      a.target = "_blank";
+      a.textContent = relPath;
+      a.style.display = "block";
+      a.style.margin = "4px 0";
+      a.style.color = "#7aa2f7";
+      a.style.textDecoration = "underline";
+      container.appendChild(a);
+    });
+  }
+
+  // Render image thumbnails (capped) + clickable links for USER messages.
+  // Finds _pics/... paths in text, creates <img src="/thumbs/<filename>"> with max 260x260,
+  // wrapped in <a href="/pics/<filename>" target="_blank">, plus a text link below.
+  function renderImageThumbnails(container, text) {
+    var str = String(text);
+    var matches = picPaths(str);
+    if (!matches.length) return;
+    if (window.ImgUI) { ImgUI.thumbs(container, matches); return; }
+    matches.forEach(function (relPath) {
+      var filename = relPath.split("/").pop();
+      var a = document.createElement("a");
+      a.href = "/pics/" + filename;
+      a.target = "_blank";
+      var img = document.createElement("img");
+      img.src = "/thumbs/" + filename;
+      img.loading = "lazy";
+      img.style.maxWidth = "260px";
+      img.style.maxHeight = "260px";
+      img.style.objectFit = "contain";
+      img.style.borderRadius = "6px";
+      img.style.margin = "4px 0";
+      img.style.display = "block";
+      a.appendChild(img);
+      var pathLink = document.createElement("a");
+      pathLink.href = "/pics/" + filename;
+      pathLink.target = "_blank";
+      pathLink.textContent = relPath;
+      pathLink.style.fontSize = "11px";
+      pathLink.style.color = "#7aa2f7";
+      pathLink.style.textDecoration = "underline";
+      pathLink.style.marginTop = "4px";
+      pathLink.style.display = "inline-block";
+      container.appendChild(a);
+      container.appendChild(pathLink);
+    });
+  }
+
+  // Show an uploaded image as a user-style bubble with image + clickable path link.
+  function showImageMessage(relativePath) {
+    var chat = $("chat");
+    var div = document.createElement("div");
+    div.className = "msg user";
+    var a = document.createElement("a");
+    a.href = "/pics/" + relativePath.split("/").pop();
+    a.target = "_blank";
+    var img = document.createElement("img");
+    img.src = "/thumbs/" + relativePath.split("/").pop();
+    img.loading = "lazy";
+    img.style.maxWidth = "260px";
+    img.style.maxHeight = "260px";
+    img.style.objectFit = "contain";
+    img.style.borderRadius = "6px";
+    img.style.margin = "4px 0";
+    img.style.display = "block";
+    a.appendChild(img);
+    var pathLink = document.createElement("a");
+    pathLink.href = "/pics/" + relativePath.split("/").pop();
+    pathLink.target = "_blank";
+    pathLink.textContent = relativePath;
+    pathLink.style.fontSize = "11px";
+    pathLink.style.color = "#7aa2f7";
+    pathLink.style.textDecoration = "underline";
+    pathLink.style.marginTop = "4px";
+    pathLink.style.display = "inline-block";
+    div.appendChild(a);
+    div.appendChild(pathLink);
+    chat.appendChild(div);
+    scrollBottom();
+  }
+
+  // Fetch JSON from the same origin. Turns non-2xx responses into thrown errors.
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({}, authHeaders(), opts.headers || {});
+    return fetch(path, opts).then(function (res) {
+      var nt = res.headers.get("X-Refreshed-Token"); if (nt) { setToken(nt); }     // sliding session
+      return res.text().then(function (txt) {
+        var data = null;
+        if (txt) { try { data = JSON.parse(txt); } catch (e) { data = null; } }
+        if (!res.ok) {
+          if (res.status === 401) {
+            clearToken();
+            showLoginOverlay(true);
+            showLogoutBtn(false);
+          }
+          var msg = (data && data.error) ? data.error : ("HTTP " + res.status);
+          var er = new Error(msg); er.status = res.status; er.data = data;
+          throw er;
+        }
+        return data;
+      });
+    });
+  }
+
+  // Show an error in the status line only (red).
+  function setError(msg) {
+    // A 401 is handled by the login window, never shown as a red error
+    if (msg === "unauthorized") return;
+    var s = $("status");
+    s.className = "error";
+    s.textContent = msg;
+  }
+
+  // Show an error in the status line AND as a red chat message.
+  // A gateway / model-service problem is not a program error: a calm amber line with "Try again" (like the bridge status on the Claude page).
+  function isGatewayErr(msg) {
+    return /HTTP (5\d\d|408|429)|Failed to fetch|NetworkError|Load failed|network|timed? ?out|ECONN|Connection|gateway|upstream|overloaded|rate.?limit|stream ended unexpectedly|No answer|temporar/i.test(String(msg || ""));
+  }
+  function showError(msg) {
+    if (isGatewayErr(msg) && msg !== "unauthorized") {
+      var st = $("status"); st.className = ""; st.textContent = "the model service did not answer";
+      var note = document.createElement("div"); note.className = "msg status-msg";
+      note.appendChild(document.createTextNode("The model service did not answer (" + String(msg).replace(/\s+/g, " ").slice(0, 160) + "). Try again in a moment."));
+      var again = document.createElement("button"); again.type = "button"; again.textContent = "Try again";
+      again.onclick = function () { note.remove(); if (lastUserMessage && lastUserMessage.trim() && !sending) { $("input").value = lastUserMessage; send(); } };
+      note.appendChild(again); $("chat").appendChild(note); scrollBottom();
+      return;
+    }
+    setError(msg);
+    var chat = $("chat");
+    var div = document.createElement("div");
+    div.className = "msg error-msg";
+    div.textContent = msg;
+    chat.appendChild(div);
+    scrollBottom();
+  }
+
+  var userScrolledUp = false;
+  function scrollBottom(force) {
+    var chat = $("chat");
+    if (force === true) { userScrolledUp = false; }
+    if (userScrolledUp) { $("newMsgBtn").style.display = "block"; return; }   // you are reading above: do not jerk the page
+    chat.scrollTop = chat.scrollHeight;
+    $("newMsgBtn").style.display = "none";
+  }
+  function bindChatScroll() {
+    var chat = $("chat");
+    chat.addEventListener("scroll", function () {
+      userScrolledUp = chat.scrollHeight - chat.scrollTop - chat.clientHeight > 40;
+      if (!userScrolledUp) { $("newMsgBtn").style.display = "none"; }
+    });
+    $("newMsgBtn").onclick = function () { scrollBottom(true); };
+    if (window.ResizeObserver) {          // images loading / blocks growing: follow only when at the very bottom
+      var ro = new ResizeObserver(function () { if (!userScrolledUp) { chat.scrollTop = chat.scrollHeight; } });
+      ro.observe(chat);
+      var watch = function (n) { if (n.nodeType === 1) { ro.observe(n); } };
+      Array.prototype.forEach.call(chat.children, watch);
+      new MutationObserver(function (ms) { ms.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, watch); }); }).observe(chat, { childList: true });
+    }
+  }
+
+  // Load the agent list and fill the agent <select>.
+  function loadAgents() {
+    return api("/api/agents").then(function (data) {
+      agents = data || {};
+      var sel = $("agentSel");
+      sel.textContent = "";
+      Object.keys(agents).forEach(function (key) {
+        var opt = document.createElement("option");
+        opt.value = key;
+        opt.textContent = agents[key].name || key;
+        sel.appendChild(opt);
+      });
+      var saved = localStorage.getItem(LS.agent);
+      if (saved && agents[saved]) { sel.value = saved; }
+    });
+  }
+
+  function currentProvider() {
+    var id = $("providerSel").value;
+    for (var i = 0; i < providers.length; i++) {
+      if (providers[i].id === id) { return providers[i]; }
+    }
+    return null;
+  }
+
+  // Fill the model <select> from the current provider, applying the text filter
+  // and the "free only" checkbox (only for the openrouter provider).
+  function fillModels() {
+    var p = currentProvider();
+    var msel = $("modelSel");
+    var errBox = $("providerError");
+    msel.textContent = "";
+    errBox.textContent = "";
+    if (!p) { return; }
+    if (p.error) { errBox.textContent = p.error; }
+
+    var freeOnly = $("freeOnly").checked && p.id === "openrouter";
+    var filter = $("modelFilter").value.trim().toLowerCase();
+    var models = (p.models || []).filter(function (m) {
+      if (freeOnly && !m.free) { return false; }
+      if (filter && String(m.name || "").toLowerCase().indexOf(filter) === -1) { return false; }
+      return true;
+    });
+
+    models.forEach(function (m) {
+      var opt = document.createElement("option");
+      opt.value = m.id;                 // the id is what we send to /api/chat
+      opt.textContent = (m.name || m.id) + (p.id === "deepseek" ? " — paid" : "");   // DeepSeek is the only paid provider
+      msel.appendChild(opt);
+    });
+
+    // Restore the saved model when it still exists, otherwise keep the first one.
+    var saved = localStorage.getItem(LS.model);
+    if (saved && models.some(function (m) { return m.id === saved; })) {
+      msel.value = saved;
+    }
+  }
+
+  // Load providers and rebuild the provider select; optionally force a refresh.
+  function loadProviders(refresh) {
+    var errBox = $("providerError");
+    var url = "/api/providers" + (refresh ? "?refresh=1" : "");
+    errBox.textContent = "";
+    errBox.style.display = "none";
+    return api(url).then(function (data) {
+      providers = (data && data.providers) || [];
+      var psel = $("providerSel");
+      psel.textContent = "";
+      providers.forEach(function (p) {
+        var opt = document.createElement("option");
+        opt.value = p.id;
+        opt.textContent = p.label || p.id;
+        psel.appendChild(opt);
+      });
+      var saved = localStorage.getItem(LS.provider);
+      if (saved && providers.some(function (p) { return p.id === saved; })) {
+        psel.value = saved;
+      } else if (providers.length) {
+        psel.value = providers[0].id;
+      }
+      fillModels();
+    }).catch(function (err) {
+      errBox.textContent = err.message || String(err);
+      errBox.style.display = "block";
+    });
+  }
+
+  // Render a list of session objects into #sessionList.
+  // ---- chat list (ux step 5): titles from your first message, groups by date, search with a snippet ----
+  function dayGroup(ts) {
+    var now = new Date(), start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), t = ts * 1000;
+    if (t >= start) { return "Today"; }
+    if (t >= start - 86400000) { return "Yesterday"; }
+    if (t >= start - 6 * 86400000) { return "This week"; }
+    return "Earlier";
+  }
+  function listTime(ts) {
+    var d = new Date(ts * 1000), g = dayGroup(ts), p2 = function (n) { return ("0" + n).slice(-2); };
+    if (g === "Today" || g === "Yesterday") { return p2(d.getHours()) + ":" + p2(d.getMinutes()); }
+    if (g === "This week") { return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]; }
+    return p2(d.getDate()) + "/" + p2(d.getMonth() + 1);
+  }
+  function collapsedDays() { try { return JSON.parse(uxGet("ux_chat_days_collapsed") || "[]"); } catch (e) { return []; } }
+  // ---- Groups and archive of the chat list (side file chat_meta.json on the server; ids of chats are the keys) ----
+  var chatMeta = { groups: [], assign: {}, archived: [] }, metaLoaded = false, lastList = null, lastQuery = "";
+  // The server file is shared by all tabs and devices. A page never saves the copy it loaded long ago: every change is a function `fn(meta)`
+  // that is applied to the FRESH server state and saved with the revision it was based on; if another tab saved in between (409) the
+  // change is applied again on top of that. force=true re-reads the state (done with every list refresh, so tabs follow each other).
+  function loadChatMeta(force) {
+    if (metaLoaded && !force) { return Promise.resolve(chatMeta); }
+    return api("/api/chat-meta").then(function (m) { chatMeta = m || chatMeta; metaLoaded = true; return chatMeta; }).catch(function () { return chatMeta; });
+  }
+  function saveChatMeta(fn) {
+    if (fn) { fn(chatMeta); renderSessionList(lastList, lastQuery); }          // shown at once
+    function attempt(n) {
+      return api("/api/chat-meta").then(function (cur) {
+        if (fn) { fn(cur); }
+        return api("/api/chat-meta", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ groups: cur.groups, assign: cur.assign, archived: cur.archived, base_rev: cur.rev }) });
+      }).then(function (m) { if (m) { chatMeta = m; renderSessionList(lastList, lastQuery); } },
+        function (e) { if (e.status === 409 && n < 4) { return attempt(n + 1); } throw e; });
+    }
+    attempt(0).catch(function (e) { setError("Groups were not saved: " + e.message); loadChatMeta(true).then(function () { renderSessionList(lastList, lastQuery); }); });
+  }
+  function collapsedGroups() { try { return JSON.parse(uxGet("ux_chat_groups_collapsed") || "[]"); } catch (e) { return []; } }
+  function closeRowMenu() { var m = document.getElementById("rowMenu"); if (m) { m.remove(); } }
+  function openRowMenu(anchor, s) {
+    closeRowMenu();
+    var m = document.createElement("div"); m.id = "rowMenu"; m.className = "s-menu"; m.setAttribute("role", "menu");
+    function item(text, fn) {
+      var b = document.createElement("button"); b.textContent = text; b.setAttribute("role", "menuitem");
+      b.onclick = function (e) { e.stopPropagation(); closeRowMenu(); fn(); };
+      m.appendChild(b);
+    }
+    var cur = chatMeta.assign[s.id] || "";
+    if (cur) { item("No group", function () { saveChatMeta(function (c) { delete c.assign[s.id]; }); }); }
+    chatMeta.groups.forEach(function (g) { if (g.id !== cur) { item("Move to: " + g.name, function () { saveChatMeta(function (c) { if (c.groups.some(function (x) { return x.id === g.id; })) { c.assign[s.id] = g.id; } }); }); } });
+    item("New group…", function () {
+      var name = (window.prompt("Name of the new group") || "").trim();
+      if (!name) { return; }
+      var id = "g" + Date.now().toString(36); saveChatMeta(function (c) { c.groups.push({ id: id, name: name.slice(0, 60) }); c.assign[s.id] = id; });
+    });
+    var isArch = chatMeta.archived.indexOf(s.id) >= 0;
+    item(isArch ? "Unarchive" : "Archive", function () {
+      saveChatMeta(function (c) { c.archived = isArch ? c.archived.filter(function (x) { return x !== s.id; }) : (c.archived.indexOf(s.id) >= 0 ? c.archived : c.archived.concat([s.id])); });
+    });
+    document.body.appendChild(m);
+    var r = anchor.getBoundingClientRect();
+    m.style.top = Math.min(r.bottom + 2, window.innerHeight - m.offsetHeight - 8) + "px";
+    m.style.left = Math.max(8, Math.min(r.left - m.offsetWidth + r.width, window.innerWidth - m.offsetWidth - 8)) + "px";
+    var first = m.querySelector("button"); if (first) { first.focus(); }
+  }
+  document.addEventListener("click", closeRowMenu);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeRowMenu(); } });
+
+  function buildSessionRow(s, list, query) {
+      var row = document.createElement("div");
+      row.className = "session" + (s.id === currentSession ? " active" : ""); row.dataset.sid = s.id;
+
+      var main = document.createElement("button");
+      main.className = "session-main";
+      var ttl = document.createElement("span"); ttl.className = "s-title"; ttl.textContent = s.title || s.preview || "(empty)";
+      main.appendChild(ttl);
+      if (query && s.snippet) {
+        var sn = document.createElement("span"); sn.className = "s-snip";
+        var low = s.snippet.toLowerCase(), qi = low.indexOf(query.toLowerCase());
+        if (qi >= 0) {
+          sn.appendChild(document.createTextNode(s.snippet.slice(0, qi)));
+          var mk = document.createElement("mark"); mk.textContent = s.snippet.slice(qi, qi + query.length); sn.appendChild(mk);
+          sn.appendChild(document.createTextNode(s.snippet.slice(qi + query.length)));
+        } else { sn.textContent = s.snippet; }
+        main.appendChild(sn);
+      }
+      main.title = (s.title || s.preview || "") + "\n" + new Date((s.updated || 0) * 1000).toLocaleString("en-GB");
+      main.onclick = function () { closeNav(); openSession(s.id); };
+
+      // Add "fork of" label if this session has a parent
+      if (s.parent_id) {
+        var forkLabel = document.createElement("div");
+        forkLabel.className = "fork-tag";
+        forkLabel.style.fontSize = "11px";
+        forkLabel.style.color = "#888";
+        forkLabel.style.padding = "0 8px 4px";
+        forkLabel.style.whiteSpace = "nowrap";
+        forkLabel.style.overflow = "hidden";
+        forkLabel.style.textOverflow = "ellipsis";
+        var arrow = document.createElement("span");
+        arrow.textContent = "\u21B3 "; // ↳
+        var link = document.createElement("a");
+        link.href = "#";
+        var parent = (list || []).find(function (x) { return x.id === s.parent_id; });
+        var name = parent ? (parent.preview || s.parent_id) : s.parent_id;
+        link.textContent = "fork of " + name;
+        link.title = name;
+        link.style.color = "#888";
+        link.style.textDecoration = "none";
+        link.style.cursor = "pointer";
+        link.onclick = function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          openSession(s.parent_id);
+        };
+        link.onmouseover = function () { link.style.color = "#aaa"; link.style.textDecoration = "underline"; };
+        link.onmouseout = function () { link.style.color = "#888"; link.style.textDecoration = "none"; };
+        forkLabel.appendChild(arrow);
+        forkLabel.appendChild(link);
+        // Insert fork label after the main button, before the delete button
+        row.appendChild(main);
+        row.appendChild(forkLabel);
+      } else {
+        row.appendChild(main);
+      }
+
+      var del = document.createElement("button");
+      del.className = "session-del";
+      del.textContent = "x";
+      del.onclick = function (ev) {
+        ev.stopPropagation();
+        if (!confirm("Move this chat to the trash? (menu: Trash restores it)")) { return; }
+        api("/api/sessions/" + encodeURIComponent(s.id), { method: "DELETE" }).then(function () {
+          if (currentSession === s.id) {
+            currentSession = null;
+            localStorage.removeItem(LS.session);
+            $("chat").textContent = "";
+          }
+          return refreshSessions();
+        }).catch(function (err) { setError(err.message); });
+      };
+
+      var viewing = s.id === currentSession && !document.hidden;
+      if (s.approval || (s.unread && !viewing)) {
+        var dot = document.createElement("span");
+        dot.className = "unread-dot" + (s.approval ? " apr" : "");
+        dot.title = s.approval ? "Waiting for your permission" : "New messages you have not seen";
+        dot.setAttribute("role", "img"); dot.setAttribute("aria-label", dot.title);
+        row.appendChild(dot);
+      }
+
+      var tm = document.createElement("span"); tm.className = "s-time"; tm.textContent = listTime(s.updated || 0); row.appendChild(tm);
+      var mv = document.createElement("button"); mv.className = "session-del session-move"; mv.textContent = "⋯";
+      mv.title = "Group / archive"; mv.setAttribute("aria-label", "Group / archive");
+      mv.onclick = function (ev) { ev.stopPropagation(); openRowMenu(mv, s); };
+      row.appendChild(mv);
+      row.appendChild(del);
+      return row;
+  }
+  // "Mark all read" of a group: the grey marks only. A chat that is answering keeps its blue mark, a waiting permission keeps the orange one.
+  var readBusy = {};
+  function chatUnread(s) { return !!s.unread && !s.approval && !s.working && !(s.id === currentSession && !document.hidden); }
+  function readGroup(gid, rows) {
+    var ids = rows.filter(function (s) { return s.unread && !s.working; }).map(function (s) { return s.id; });
+    if (!ids.length || readBusy[gid]) { return; }
+    readBusy[gid] = true; renderSessionList(lastList, lastQuery);
+    api("/api/sessions-seen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: ids }) })
+      .then(function () {
+        (lastList || []).forEach(function (s) { if (ids.indexOf(s.id) >= 0) { s.unread = false; } });
+        delete readBusy[gid]; renderSessionList(lastList, lastQuery);
+      })
+      .catch(function (e) { delete readBusy[gid]; renderSessionList(lastList, lastQuery); setError("Could not mark as read: " + e.message); });
+  }
+  function groupHeader(box, g, rows, isCol, pos, total, movable) {
+    var count = rows.length;
+    var gh = document.createElement("div"); gh.className = "s-group s-ghead"; gh.dataset.gid = g.id; gh.tabIndex = 0; gh.setAttribute("role", "button");
+    gh.setAttribute("aria-expanded", String(!isCol));
+    var label = document.createElement("span"); label.className = "s-gname"; label.textContent = (isCol ? "▸ " : "▾ ") + g.name + " (" + count + ")"; gh.appendChild(label);
+    function toggle() {
+      var c = collapsedGroups(), at = c.indexOf(g.id);
+      if (at >= 0) { c.splice(at, 1); } else { c.push(g.id); }
+      uxSet("ux_chat_groups_collapsed", JSON.stringify(c)); renderSessionList(lastList, lastQuery);
+    }
+    gh.onclick = toggle; gh.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } };
+    if (rows.some(chatUnread)) {
+      var rb = document.createElement("button"); rb.type = "button"; rb.className = "s-gread"; rb.textContent = "Mark all read"; rb.disabled = !!readBusy[g.id];
+      rb.title = "Mark all read in the group \u00ab" + g.name + "\u00bb: clear the marks for new messages"; rb.setAttribute("aria-label", rb.title);
+      rb.onclick = function (e) { e.stopPropagation(); readGroup(g.id, rows); };
+      rb.onkeydown = function (e) { e.stopPropagation(); };
+      gh.appendChild(rb);
+    }
+    if (movable) {
+      var tools = document.createElement("span"); tools.className = "s-gtools";
+      function tb(text, title, fn, disabled) {
+        var b = document.createElement("button"); b.textContent = text; b.title = title; b.setAttribute("aria-label", title); b.disabled = !!disabled;
+        b.onclick = function (e) { e.stopPropagation(); fn(); }; tools.appendChild(b);
+      }
+      function swap(delta) {
+        var i0 = chatMeta.groups.findIndex(function (x) { return x.id === g.id; }), j0 = i0 + delta;
+        if (i0 < 0 || j0 < 0 || j0 >= chatMeta.groups.length) { return; }
+        var other = chatMeta.groups[j0].id;            // the neighbour the user saw; the swap is applied to the fresh server order by ids
+        saveChatMeta(function (c) {
+          var i = c.groups.findIndex(function (x) { return x.id === g.id; }), j = c.groups.findIndex(function (x) { return x.id === other; });
+          if (i < 0 || j < 0) { return; }
+          var t = c.groups[i]; c.groups[i] = c.groups[j]; c.groups[j] = t;
+        });
+      }
+      tb("▲", "Move group up", function () { swap(-1); }, pos === 0);
+      tb("▼", "Move group down", function () { swap(1); }, pos === total - 1);
+      tb("✎", "Rename group", function () {
+        var name = (window.prompt("New name of the group", g.name) || "").trim();
+        if (name) { saveChatMeta(function (c) { var x = c.groups.filter(function (y) { return y.id === g.id; })[0]; if (x) { x.name = name.slice(0, 60); } }); }
+      });
+      tb("✕", "Delete group (its chats move to 'No group')", function () {
+        if (!window.confirm("Delete the group «" + g.name + "»? Its chats stay and move to 'No group'.")) { return; }
+        saveChatMeta(function (c) {
+          c.groups = c.groups.filter(function (x) { return x.id !== g.id; });
+          Object.keys(c.assign).forEach(function (k) { if (c.assign[k] === g.id) { delete c.assign[k]; } });
+        });
+      });
+      gh.appendChild(tools);
+    }
+    box.appendChild(gh);
+  }
+  var dndDirty = false;
+  // ---- drag and drop (ui/dnd.js): groups up / down, a chat onto another group; saved like the buttons (fresh state + revision, 409 = apply again) ----
+  UX.dragSort({
+    list: $("sessionList"), groupSel: ".s-ghead", itemSel: ".session", ignoreSel: ".s-gtools, .s-gread, .session-del, .fork-tag a",
+    movableGroup: function (gid) { return gid !== "_none"; },
+    disabled: function () { return !!lastQuery; },
+    nameOf: function (kind, id) {
+      if (kind === "group") { var g = id === "_none" ? { name: "No group" } : chatMeta.groups.filter(function (x) { return x.id === id; })[0]; return g ? g.name : "Group"; }
+      var s = (lastList || []).filter(function (x) { return x.id === id; })[0]; return s ? "«" + (s.title || s.preview || "Chat") + "»" : "Chat";
+    },
+    allTargets: function () { return chatMeta.groups.map(function (g) { return { gid: g.id, name: g.name }; }).concat([{ gid: "_none", name: "No group" }]); },
+    onGroupDrop: function (id, ref) {
+      saveChatMeta(function (c) {
+        var i = c.groups.findIndex(function (x) { return x.id === id; }); if (i < 0) { return; }
+        var g = c.groups.splice(i, 1)[0], at = -1;
+        if (ref.before && ref.before !== "_none") { at = c.groups.findIndex(function (x) { return x.id === ref.before; }); }
+        else if (ref.before === "_none" || !ref.before) { at = c.groups.length; }                       // "No group" is always last: the slot before / after it is the end
+        if (at < 0 && ref.after) { at = c.groups.findIndex(function (x) { return x.id === ref.after; }); at = at < 0 ? c.groups.length : at + 1; }
+        c.groups.splice(at < 0 ? c.groups.length : at, 0, g);
+      });
+    },
+    onItemDrop: function (sid, gid) {
+      saveChatMeta(function (c) {
+        if (gid === "_none") { delete c.assign[sid]; } else if (c.groups.some(function (x) { return x.id === gid; })) { c.assign[sid] = gid; }
+      });
+    },
+    onActive: function (on) { if (!on && dndDirty) { dndDirty = false; renderSessionList(lastList, lastQuery); } },
+    onKeyMove: function (id, delta) {
+      saveChatMeta(function (c) {
+        var i = c.groups.findIndex(function (x) { return x.id === id; }), j = i + delta;
+        if (i < 0 || j < 0 || j >= c.groups.length) { return; }
+        var t = c.groups[i]; c.groups[i] = c.groups[j]; c.groups[j] = t;
+      });
+      setTimeout(function () { var h = $("sessionList").querySelector('.s-ghead[data-gid="' + id + '"]'); if (h) { h.focus(); } }, 80);
+    }
+  });
+  function renderSessionList(list, query) {
+    lastList = list; lastQuery = query || "";
+    if (UX.dragActive) { dndDirty = true; return; }       // a drag is in progress: the list is redrawn once when it ends (dnd.js -> onActive(false))
+    var box = $("sessionList");
+    box.textContent = "";
+    var showArch = $("showArchived") && $("showArchived").checked;
+    if (query) {
+      var found = document.createElement("div"); found.className = "s-group"; found.textContent = "Found: " + (list || []).length; box.appendChild(found);
+      if ($("collapseAll")) { $("collapseAll").disabled = true; }
+      (list || []).forEach(function (s) { box.appendChild(buildSessionRow(s, list, query)); });
+      return;
+    }
+    var all = list || [], known = {};
+    chatMeta.groups.forEach(function (g) { known[g.id] = true; });
+    var arch = {}; chatMeta.archived.forEach(function (id) { arch[id] = true; });
+    var live = all.filter(function (s) { return !arch[s.id]; });
+    var col = collapsedGroups();
+    chatMeta.groups.forEach(function (g, pos) {
+      var rows = live.filter(function (s) { return chatMeta.assign[s.id] === g.id; });
+      var isCol = col.indexOf(g.id) >= 0;
+      groupHeader(box, g, rows, isCol, pos, chatMeta.groups.length, true);
+      if (!isCol) { rows.forEach(function (s) { box.appendChild(buildSessionRow(s, list, query)); }); }
+    });
+    var loose = live.filter(function (s) { return !known[chatMeta.assign[s.id]]; });
+    var looseCol = col.indexOf("_none") >= 0;
+    (function () {                                   // the "Collapse all / Expand all" button follows the state of the groups on the list
+      var b = $("collapseAll"); if (!b) { return; }
+      var useGroups = chatMeta.groups.length > 0, store = useGroups ? "ux_chat_groups_collapsed" : "ux_chat_days_collapsed", ids = [];
+      if (useGroups) {
+        chatMeta.groups.forEach(function (g) { if (live.some(function (s) { return chatMeta.assign[s.id] === g.id; })) { ids.push(g.id); } });
+        if (loose.length) { ids.push("_none"); }
+      } else { loose.forEach(function (s) { var d = dayGroup(s.updated || 0); if (ids.indexOf(d) < 0) { ids.push(d); } }); }
+      var cur = useGroups ? col : collapsedDays(), allCol = ids.length > 0 && ids.every(function (id) { return cur.indexOf(id) >= 0; });
+      b.textContent = allCol ? "▸ Expand all" : "▾ Collapse all"; b.setAttribute("aria-label", allCol ? "Expand all groups" : "Collapse all groups"); b.disabled = !ids.length;
+      b.onclick = function () {
+        var c = (useGroups ? collapsedGroups() : collapsedDays()).filter(function (id) { return ids.indexOf(id) < 0; });
+        if (!allCol) { c = c.concat(ids); }
+        uxSet(store, JSON.stringify(c)); renderSessionList(lastList, lastQuery);
+      };
+    })();
+    if (chatMeta.groups.length) { groupHeader(box, { id: "_none", name: "No group" }, loose, looseCol, 0, 1, false); }
+    if (!looseCol) {
+      var lastGroup = null;
+      loose.forEach(function (s) {
+        var g = dayGroup(s.updated || 0);
+        if (g !== lastGroup) {
+          var gh = document.createElement("div"); gh.className = "s-group"; gh.tabIndex = 0; gh.setAttribute("role", "button");
+          var isCol = collapsedDays().indexOf(g) >= 0; gh.setAttribute("aria-expanded", String(!isCol));
+          gh.textContent = (isCol ? "▸ " : "▾ ") + g;
+          (function (name, node) {
+            function toggle() {
+              var c = collapsedDays(), at = c.indexOf(name);
+              if (at >= 0) { c.splice(at, 1); } else { c.push(name); }
+              uxSet("ux_chat_days_collapsed", JSON.stringify(c)); renderSessionList(lastList, lastQuery);
+            }
+            node.onclick = toggle; node.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } };
+          })(g, gh);
+          box.appendChild(gh); lastGroup = g;
+        }
+        if (collapsedDays().indexOf(g) >= 0) { return; }
+        box.appendChild(buildSessionRow(s, list, query));
+      });
+    }
+    var archivedRows = all.filter(function (s) { return arch[s.id]; });
+    if (showArch && archivedRows.length) {
+      var ah = document.createElement("div"); ah.className = "s-group"; ah.setAttribute("data-dnd-stop", ""); ah.textContent = "Archived (" + archivedRows.length + ")"; box.appendChild(ah);
+      archivedRows.forEach(function (s) { box.appendChild(buildSessionRow(s, list, query)); });
+    }
+  }
+
+  // Load the session list (newest first by server) and render it. While a search is active the results stay in the list.
+  function noteSessions(list) {
+    allIds = (list || []).map(function (s) { return s.id; });
+    (list || []).forEach(function (s) { allTitles[s.id] = s.title || s.preview || s.id; });
+    paintNav();
+  }
+  function refreshSessions() {
+    var q = ($("sessionSearch").value || "").trim();
+    currentSearchQuery = q;
+    if (q) {
+      return loadChatMeta(true).then(function () { return api("/api/sessions/search?q=" + encodeURIComponent(q)); }).then(function (d) { renderSessionList(d.results || [], q); });
+    }
+    return loadChatMeta(true).then(function () { return api("/api/sessions"); }).then(function (l) { noteSessions(l); listHash = listSig(l); renderSessionList(l); markSeenChat(l); });
+  }
+  // ---- unread marks (server-side "seen" per chat) ----
+  var listHash = "", seenSentAt = {};
+  function listSig(l) { return JSON.stringify((l || []).map(function (s) { return [s.id, s.updated, s.unread, s.approval, s.title, document.hidden]; })); }
+  function markSeenChat(l, force) {
+    if (!currentSession || document.hidden) { return; }
+    var cur = (l || []).filter(function (s) { return s.id === currentSession; })[0];
+    if (!force && !(cur && cur.unread)) { return; }
+    var now = Date.now(); if (!force && seenSentAt[currentSession] && now - seenSentAt[currentSession] < 4000) { return; }
+    seenSentAt[currentSession] = now;
+    api("/api/sessions/" + encodeURIComponent(currentSession) + "/seen", { method: "POST" }).then(function () { if (cur) { cur.unread = false; } if (l && !currentSearchQuery) { renderSessionList(l); } }).catch(function () {});
+  }
+  setInterval(function () {                                                  // other devices and background work change the marks: look every 10 s, redraw only on a change
+    if (document.hidden || currentSearchQuery) { return; }
+    api("/api/sessions").then(function (l) { if (listSig(l) !== listHash) { return refreshSessions(); } markSeenChat(l); }).catch(function () {});
+  }, 10000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { refreshSessions().then(function () { markSeenChat(null, true); }).catch(function () {}); } });
+
+  // At start: open the remembered chat; if it is gone, reuse the newest EMPTY chat instead of making one more empty chat on every page load.
+  // Back / Forward: our own list of the chats opened in this tab (sessionStorage {ids, pos}), kept in step with the browser's history
+  // (every open is a history entry {s: id, i: position}; the browser's Back / Forward come in through popstate and move `pos`).
+  var nav = (function () { try { var o = JSON.parse(sessionStorage.getItem("free_nav2") || "null"); if (o && Array.isArray(o.ids) && typeof o.pos === "number") { return o; } } catch (e) { /* ignore */ } return { ids: [], pos: -1 }; })();
+  var allIds = [], allTitles = {};
+  function navSave() { try { sessionStorage.setItem("free_nav2", JSON.stringify({ ids: nav.ids, pos: nav.pos })); } catch (e) { /* ignore */ } paintNav(); }
+  function navKnown(id) { return allIds.indexOf(id) >= 0; }
+  function navTarget(dir) { for (var i = nav.pos + dir; i >= 0 && i < nav.ids.length; i += dir) { if (nav.ids[i] !== currentSession && navKnown(nav.ids[i])) { return i; } } return -1; }
+  function paintNav() { [["navBack", -1], ["navFwd", 1]].forEach(function (x) { var b = $(x[0]); if (b) { b.disabled = navTarget(x[1]) < 0; } }); }
+  function navVisit(id, mode, prev) {              // mode: "pop" = browser Back / Forward (nav.pos already set), "nav" = our button without history, else a normal open
+    if (mode !== "pop" && mode !== "nav" && nav.ids[nav.pos] !== id) { nav.ids = nav.ids.slice(0, nav.pos + 1); nav.ids.push(id); nav.pos = nav.ids.length - 1; }
+    try {
+      var url = location.pathname + "?s=" + encodeURIComponent(id), state = { s: id, i: nav.pos };
+      if (mode === "pop" || mode === "nav" || !prev || prev === id) { history.replaceState(state, "", url); } else { history.pushState(state, "", url); }
+    } catch (e) { /* ignore */ }
+    navSave();
+  }
+  function navTo(dir) {
+    var i = navTarget(dir);
+    if (i < 0) { return; }
+    var delta = i - nav.pos, st = null; try { st = history.state; } catch (e) { /* ignore */ }
+    if (st && st.i === nav.pos && history.length > 1) { history.go(delta); return; }      // popstate does the rest, the browser stack stays in step
+    nav.pos = i; openSession(nav.ids[i], "nav");
+  }
+  function navBackList() {
+    var ids = nav.ids.slice(0, nav.pos).filter(function (id) { return id !== currentSession && navKnown(id); }).reverse();
+    var box = $("navList"); if (!ids.length) { return; }
+    box.textContent = "";
+    ids.forEach(function (id) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = allTitles[id] || id;
+      b.onclick = function () { box.classList.remove("open"); var i = nav.ids.lastIndexOf(id, nav.pos); if (i >= 0) { nav.pos = i; } openSession(id, "nav"); };
+      box.appendChild(b);
+    });
+    var r = $("navBack").getBoundingClientRect(); box.style.left = Math.max(4, r.left) + "px"; box.style.top = (r.bottom + 4) + "px"; box.classList.add("open");
+  }
+  function bindNav() {
+    var b = $("navBack"), f = $("navFwd"), timer = null, long = false;
+    b.onclick = function () { if (long) { long = false; return; } navTo(-1); };
+    f.onclick = function () { navTo(1); };
+    b.addEventListener("contextmenu", function (e) { e.preventDefault(); navBackList(); });
+    b.addEventListener("pointerdown", function (e) { long = false; if (e.pointerType === "mouse") { return; } timer = setTimeout(function () { long = true; navBackList(); }, 550); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (t) { b.addEventListener(t, function () { clearTimeout(timer); }); });
+    document.addEventListener("click", function (e) { if (!$("navList").contains(e.target)) { $("navList").classList.remove("open"); } });
+    window.addEventListener("popstate", function (e) {
+      var stt = e.state, want = (stt && stt.s) || new URLSearchParams(location.search).get("s");
+      if (!want) { return; }
+      if (stt && typeof stt.i === "number") { nav.pos = stt.i; if (nav.ids[stt.i] !== want) { nav.ids[stt.i] = want; } }
+      else { var k = nav.ids.lastIndexOf(want); if (k < 0) { nav.ids.push(want); k = nav.ids.length - 1; } nav.pos = k; }
+      if (want !== currentSession && navKnown(want)) { openSession(want, "pop"); } else { navSave(); }
+    });
+    paintNav();
+  }
+
+  Notify.init({ api: function (p, o) { return api(p, o); }, onOpen: function (url) {
+    var m = /[?&]s=([^&#]+)/.exec(url || ""); if (m) { openSession(decodeURIComponent(m[1])); }
+  } });
+
+  function startSession() {
+    var saved = new URLSearchParams(location.search).get("s") || localStorage.getItem(LS.session);
+    return api("/api/sessions").then(function (list) {
+      list = list || [];
+      noteSessions(list);
+      if (saved && list.some(function (s) { return s.id === saved; })) { return openSession(saved); }
+      var empty = list.filter(function (s) { return s.count === 0 && !s.parent_id; })[0];
+      return empty ? openSession(empty.id) : createSession();
+    });
+  }
+
+  // Create a new session for the currently selected agent.
+  function createSession() {
+    var agent = $("agentSel").value;
+    return api("/api/sessions?agent=" + encodeURIComponent(agent), { method: "POST" }).then(function (data) {
+      var prevSession = currentSession;
+      currentSession = data.id;
+      subCur = null; subHash = "";
+      localStorage.setItem(LS.session, data.id);
+      allIds.push(data.id); navVisit(data.id, null, prevSession);
+      $("chat").textContent = "";
+      return refreshSessions();
+    }).catch(function (err) { setError(err.message); });
+  }
+
+  // Open a session by id and render its stored messages.
+  function openSession(id, mode) {
+    return api("/api/sessions/" + encodeURIComponent(id)).then(function (data) {
+      var prevSession = currentSession;
+      currentSession = id;
+      navVisit(id, mode, prevSession);
+      subCur = null; subHash = "";
+      if ($("rightPanel").classList.contains("open") && $("tab-subagents").classList.contains("active")) { loadSubagentsAndJobs(); }
+      if ($("rightPanel").classList.contains("open") && curTab !== "subagents") { loadChatAssets(true); }
+      localStorage.setItem(LS.session, id);
+      seenUpdated[id] = Date.now() / 1000; seenSentAt[id] = 0; markSeenChat(null, true);
+      chatLabel = data.title || (data.session && data.session.title) || "chat";
+      renderMessages(data.messages || []);
+      UX.speakDetached();
+      if (currentSearchQuery) {
+        highlightText($("chat"), currentSearchQuery);
+        var firstMark = $("chat").querySelector("mark");
+        if (firstMark) { userScrolledUp = true; firstMark.scrollIntoView({ block: "center" }); }
+      }
+      return refreshSessions();
+    }).catch(function (err) { setError(err.message); });
+  }
+
+  // Render text safely: odd parts of a "```" split are fenced code blocks.
+  // Safe formatting (createElement/textContent only, so answer text can never inject HTML) lives in ui/common.js: the free chat uses the SAME
+  // renderer as the Claude page (UX.renderMarkdown: callouts, ==mark==, :color[x], :big/:small, ~~strike~~, ---, nested lists, list start numbers).
+  function renderMarkdown(container, text) { UX.renderMarkdown(container, text); }
+  function renderCodeBlock(container, raw) { UX.renderCodeBlock(container, raw); }     // one copy in ui/common.js (also draws ```mermaid, ui/mermaid_blocks.js)
+  function renderText(container, text) {
+    var rich = / assistant\b/.test(" " + container.className);   // answers get formatting, your own messages stay plain
+    var parts = String(text).split("```");
+    parts.forEach(function (part, i) {
+      if (i % 2 === 1) {
+        if (rich) { renderCodeBlock(container, part); }
+        else { var pre = document.createElement("pre"), code = document.createElement("code"); code.textContent = part.replace(/^\n/, ""); pre.appendChild(code); container.appendChild(pre); }
+      } else if (part) {
+        if (rich) { renderMarkdown(container, part); }
+        else { var span = document.createElement("span"); span.textContent = part; container.appendChild(span); }
+      }
+    });
+  }
+
+  // Add a normal chat bubble (user or assistant).
+  function addBubble(chat, cls, text) {
+    var div = document.createElement("div");
+    div.className = "msg " + cls;
+    renderText(div, text);
+    chat.appendChild(div);
+  }
+
+  // ---- Action rows (parity with the Claude page): one quiet line per tool call; a click opens the whole call and its result (red on error).
+  // Thinking rows hold the model's reasoning ("thinking · N s"). The open / closed state is remembered per call id (localStorage).
+  var openState = (function () { try { var o = JSON.parse(uxGet("free_open_blocks") || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } })();
+  function blkOpen(key, dflt) { return key in openState ? !!openState[key] : !!dflt; }
+  function blkSet(key, v) {
+    openState[key] = v ? 1 : 0;
+    var ks = Object.keys(openState); if (ks.length > 400) { ks.slice(0, ks.length - 400).forEach(function (k) { delete openState[k]; }); }
+    uxSet("free_open_blocks", JSON.stringify(openState));
+  }
+  function fmtSecs(sec) { sec = Math.max(0, Math.round(sec)); return sec < 60 ? sec + " s" : Math.floor(sec / 60) + " min " + (sec % 60) + " s"; }
+  function unwrapResult(s) { return String(s == null ? "" : s).replace(/^<untrusted>\n?/, "").replace(/^WARNING: this data contains text that looks like instructions to you;[^\n]*\n?/, "").replace(/\n?<\/untrusted>\s*$/, ""); }
+  // A small mark on a tool row: the data the model got looked like instructions to it (server: wrap_untrusted). It was passed on marked as data only.
+  function markInjection(d, on) {
+    var old = d.querySelector(":scope > .trow .injmark");
+    if (!on) { if (old) { old.remove(); } return; }
+    if (old) { return; }
+    var tr = d.querySelector(":scope > .trow"), m = document.createElement("span"); m.className = "injmark"; m.textContent = " ⚠ looks like injected instructions";
+    m.title = "The tool result contains text that looks like instructions to the model. It was passed to the model marked as data only, with a warning.";
+    m.style.cssText = "color:#e0a030;font-size:.85em";
+    if (tr) { tr.appendChild(m); }
+  }
+  function attachBlock(d, text, isErr, key, dflt) {
+    var pre = d.querySelector(".tres");
+    if (!pre) {
+      pre = document.createElement("div"); pre.className = "tres"; d.appendChild(pre); d.classList.add("hasres");
+      var tg = function (e) { if (d.classList.contains("open") && e.currentTarget === pre) { return; } var v = !d.classList.contains("open"); d.classList.toggle("open", v); blkSet(key, v); };
+      d.querySelector(".trow").onclick = tg; pre.onclick = tg;
+      d.classList.toggle("open", blkOpen(key, dflt));
+    }
+    pre.textContent = text; pre.classList.toggle("err", !!isErr);
+  }
+  function toolBrief(fn, rawArgs) {          // same one-line summary as the server's _tool_brief
+    var a = {}; try { a = JSON.parse(rawArgs || "{}") || {}; } catch (e) { a = {}; }
+    var detail = "", ks = ["query", "url", "path", "command", "task", "text", "name", "action"];
+    for (var i = 0; i < ks.length; i++) { if (a[ks[i]]) { detail = String(a[ks[i]]).split(/\s+/).join(" "); break; } }
+    return (fn + (detail ? ": " + detail : "")).slice(0, 200);
+  }
+  function toolDetail(fn, rawArgs) {         // same as the server's _tool_detail: the whole call
+    var a; try { a = JSON.parse(rawArgs || "{}"); } catch (e) { return String(rawArgs || "").slice(0, 4000); }
+    if (a && typeof a === "object") { var k = ["cmd", "command"]; for (var i = 0; i < k.length; i++) { if (typeof a[k[i]] === "string" && a[k[i]]) { return (fn + ": " + a[k[i]]).slice(0, 4000); } } }
+    return (fn + " " + JSON.stringify(a, null, 2)).slice(0, 4000);
+  }
+  function toolBlockText(detail, res, running) {
+    var tail = res ? (res.error ? "— error output —" : "— output —") + "\n" + (res.text || "(empty)") : (running ? "— running… —" : "— no output stored —");
+    return (detail || "") + "\n\n" + tail;
+  }
+  function makeToolRow(id, brief, detail, res, running) {
+    var d = document.createElement("div"); d.className = "act"; d.dataset.id = id; d.dataset.detail = detail || "";
+    var tr = document.createElement("div"); tr.className = "trow"; tr.textContent = "⚙ " + brief; d.appendChild(tr);
+    attachBlock(d, toolBlockText(detail, res, running), res && res.error, "res:" + id, false);
+    if (res && res.error) { d.classList.add("errres"); }
+    if (res && res.suspicious) { markInjection(d, true); }
+    return d;
+  }
+  function setToolResult(d, res) {
+    attachBlock(d, toolBlockText(d.dataset.detail, res, false), res.error, "res:" + d.dataset.id, false);
+    markInjection(d, !!res.suspicious);
+    d.classList.toggle("errres", !!res.error);
+  }
+  function makeThinkRow(id, secs, text, live) {
+    var d = document.createElement("div"); d.className = "act think"; d.dataset.id = id;
+    var tr = document.createElement("div"); tr.className = "trow";
+    tr.textContent = "💭 thinking" + (typeof secs === "number" ? " · " + fmtSecs(secs) : (live ? "…" : "")) + (text ? "" : (live ? "" : " (not provided by the model)")); d.appendChild(tr);
+    if (text || live) { attachBlock(d, text || "", false, "think:" + id, live); }
+    return d;
+  }
+  // runs of 3+ consecutive tool rows fold into one header row ("5 actions (run_bash x3, web_fetch)"); the state is remembered per first call id
+  function regroupActs() {
+    var box = $("chat");
+    Array.prototype.slice.call(box.querySelectorAll(":scope > .toolrun")).forEach(function (g) {
+      Array.prototype.slice.call(g.querySelectorAll(":scope > .act")).forEach(function (n) { box.insertBefore(n, g); }); g.remove();
+    });
+    var kids = Array.prototype.slice.call(box.children), i = 0;
+    var isTool = function (n) { return n.classList && n.classList.contains("act") && !n.classList.contains("think"); };
+    while (i < kids.length) {
+      if (!isTool(kids[i])) { i++; continue; }
+      var j = i; while (j < kids.length && isTool(kids[j])) { j++; }
+      var run = kids.slice(i, j);
+      if (run.length >= 3) {
+        (function (run, j) {
+          var key = "run:" + (run[0].dataset.id || ""), open = blkOpen(key, false);
+          var g = document.createElement("div"); g.className = "toolrun" + (open ? " open" : "");
+          var h = document.createElement("button"); h.type = "button"; h.className = "toolrun-head";
+          var cnt = {}, order = [];
+          run.forEach(function (n) { var m = /^\S*\s*([A-Za-z_][\w.-]*)/.exec(n.querySelector(".trow").textContent || ""), nm = m ? m[1] : "tool"; if (!cnt[nm]) { cnt[nm] = 0; order.push(nm); } cnt[nm]++; });
+          var sum = order.slice(0, 3).map(function (nm) { return cnt[nm] > 1 ? nm + " ×" + cnt[nm] : nm; }).join(", ") + (order.length > 3 ? "…" : "");
+          var live = j >= kids.length;                         // nothing after the run yet: it is still going on
+          var t = document.createElement("span"), l = document.createElement("span"); t.className = "t"; l.className = "last";
+          t.textContent = (open ? "▾ " : "▸ ") + run.length + " actions (" + sum + ")";
+          if (live && !open) { l.textContent = "· " + run[run.length - 1].querySelector(".trow").textContent.replace(/^\S*\s*/, ""); }
+          h.appendChild(t); h.appendChild(l); h.setAttribute("aria-expanded", open ? "true" : "false");
+          h.onclick = function () { blkSet(key, !blkOpen(key, false)); regroupActs(); };
+          box.insertBefore(g, run[0]); g.appendChild(h); run.forEach(function (n) { g.appendChild(n); });
+        })(run, j);
+      }
+      i = j;
+    }
+  }
+
+  // Collapsed tool result. Content is truncated to 2000 chars.
+  function addTool(chat, content) {
+    var details = document.createElement("details");
+    details.className = "tool";
+    var summary = document.createElement("summary");
+    summary.textContent = "tool";
+    var pre = document.createElement("pre");
+    pre.textContent = String(content).slice(0, 2000);
+    details.appendChild(summary);
+    details.appendChild(pre);
+    chat.appendChild(details);
+    // Also render inline images if the tool result contains _pics/ paths
+    renderImageIfPath(details, content);
+  }
+
+  // Add model label to an assistant message bubble.
+  // The bottom row of a bubble: the time at the left, the action buttons at the right (the time is always visible, also on a phone).
+  function footOf(bubbleEl) {
+    for (var i = 0; i < bubbleEl.children.length; i++) { if (bubbleEl.children[i].classList.contains("msg-foot")) { return bubbleEl.children[i]; } }
+    var f = document.createElement("div"); f.className = "msg-foot"; bubbleEl.appendChild(f); return f;
+  }
+  // Time of a message (seconds since the epoch): "HH:MM dd.mm" (time first, today too), the full date and time in the tooltip. Old messages have no ts: no label.
+  function addTimeLabel(bubbleEl, ts) {
+    if (!ts || typeof ts !== "number") { return; }
+    var d = new Date(ts * 1000), p2 = function (n) { return ("0" + n).slice(-2); };
+    var label = document.createElement("div");
+    label.className = "msg-time";
+    label.textContent = p2(d.getHours()) + ":" + p2(d.getMinutes()) + " " + p2(d.getDate()) + "." + p2(d.getMonth() + 1);
+    label.title = d.toLocaleString("en-GB");
+    var foot = footOf(bubbleEl); foot.insertBefore(label, foot.firstChild);
+  }
+  function addModelLabel(bubbleEl, model) {
+    if (!model || typeof model !== "string") return;
+    var label = document.createElement("div");
+    label.className = "msg-model";
+    label.textContent = "model: " + model;
+    bubbleEl.appendChild(label);
+  }
+
+  // Add action buttons (🔊 / fork / revert) to an assistant message bubble.
+  // bubbleEl: the .msg.assistant element
+  // messageContent: text content of the message (for readAloud)
+  // messageIndex: index in the session (for fork/revert API calls)
+  // Index of the message inside the saved session. A fresh answer has index -1 until the chat is reloaded, so ask the server.
+  function resolveIndex(idx) {
+    if (idx >= 0) { return Promise.resolve(idx); }
+    return api("/api/sessions/" + encodeURIComponent(currentSession)).then(function (s) { return Math.max(0, ((s && s.messages) || []).length - 1); });
+  }
+  function markLastAnswer() {
+    var all = $("chat").querySelectorAll(".msg.assistant");
+    Array.prototype.forEach.call(all, function (n) { n.classList.remove("last-answer"); });
+    if (all.length) { all[all.length - 1].classList.add("last-answer"); }
+  }
+  function closeMsgMenus() { Array.prototype.forEach.call(document.querySelectorAll(".msg-menu.open"), function (m) { m.classList.remove("open"); }); }
+  function addMessageActions(bubbleEl, messageContent, messageIndex) {
+    var actions = document.createElement("div");
+    actions.className = "msg-actions";
+    function mk(label, title, fn, extra) {
+      var b = document.createElement("button");
+      b.className = "msg-action-btn" + (extra ? " " + extra : "");
+      b.textContent = label; b.title = title; b.setAttribute("aria-label", title);
+      b.onclick = function (e) { e.stopPropagation(); fn(b); };
+      return b;
+    }
+    var speakBtn = mk("🔊", "Read aloud", function (b) { readAloud(messageContent, b); }, "tts-ctl");
+    var copyBtn = mk("📋", "Copy answer", function (b) { UX.copyText(messageContent, b, function () { setError("Could not copy"); }); });
+    var pickQuote = null, quoteBtn = mk("❝", "Quote into the input field (the selected text of this message, or all of it)", function () { UX.quoteInto($("input"), pickQuote(), autoGrowInput); });
+    pickQuote = UX.quoteSource(quoteBtn, bubbleEl, messageContent);
+    var retryBtn = mk("↻ Repeat", "Repeat the last request", function () {
+      if (lastUserMessage && lastUserMessage.trim()) { $("input").value = lastUserMessage; send(); }
+    }, "retry");
+    var menu = document.createElement("div"); menu.className = "msg-menu"; menu.setAttribute("role", "menu");
+    var forkBtn = mk("⤴ Fork the chat from here", "Create a new chat with the history up to this message", function () { closeMsgMenus(); resolveIndex(messageIndex).then(forkSession).catch(function (e) { setError(e.message); }); });
+    var revertBtn = mk("↩ Roll the chat back to this point", "Delete all messages after this one", function () { closeMsgMenus(); resolveIndex(messageIndex).then(revertSession).catch(function (e) { setError(e.message); }); });
+    menu.appendChild(forkBtn); menu.appendChild(revertBtn);
+    var moreBtn = mk("⋯", "More: fork or roll back the chat", function () { var open = !menu.classList.contains("open"); closeMsgMenus(); menu.classList.toggle("open", open); });
+    actions.appendChild(speakBtn); actions.appendChild(copyBtn); actions.appendChild(quoteBtn); actions.appendChild(retryBtn); actions.appendChild(moreBtn); actions.appendChild(menu);
+    footOf(bubbleEl).appendChild(actions);
+    // on touch screens (no hover) a tap on the answer shows its actions
+    bubbleEl.addEventListener("click", function (e) {
+      if (window.matchMedia && window.matchMedia("(hover: none)").matches && !e.target.closest("a, button, summary")) { bubbleEl.classList.toggle("show-actions"); }
+    });
+    setTimeout(markLastAnswer, 0);   // runs after the caller has appended the bubble
+  }
+
+  // Highlight all case-insensitive occurrences of query in text nodes under rootEl.
+  function clearHighlights() {
+    var marks = $("chat").querySelectorAll("mark");
+    if (!marks.length) { return; }
+    marks.forEach(function (m) { var tn = document.createTextNode(m.textContent); m.parentNode.replaceChild(tn, m); });
+    $("chat").normalize();
+  }
+
+  // Skips text inside <pre> and <code> elements. Wraps matches in <mark>.
+  function highlightText(rootEl, query) {
+    if (!query || !query.trim()) return;
+    var term = query.trim();
+    // Escape regex special characters
+    var escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    var regex = new RegExp("(" + escaped + ")", "gi");
+
+    function walk(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        var text = node.nodeValue;
+        if (regex.test(text)) {
+          var frag = document.createDocumentFragment();
+          var lastIndex = 0;
+          var match;
+          regex.lastIndex = 0; // reset for each text node
+          while ((match = regex.exec(text)) !== null) {
+            var before = text.slice(lastIndex, match.index);
+            if (before) frag.appendChild(document.createTextNode(before));
+            var mark = document.createElement("mark");
+            mark.style.background = "#b5893a";
+            mark.style.color = "#000";
+            mark.textContent = match[1];
+            frag.appendChild(mark);
+            lastIndex = match.index + match[0].length;
+          }
+          var after = text.slice(lastIndex);
+          if (after) frag.appendChild(document.createTextNode(after));
+          node.parentNode.replaceChild(frag, node);
+        }
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        // Skip pre/code and their descendants
+        var tag = node.tagName.toLowerCase();
+        if (tag === "pre" || tag === "code") return;
+        // Walk children (use a snapshot because we may replace nodes)
+        var children = Array.from(node.childNodes);
+        children.forEach(walk);
+      }
+    }
+    walk(rootEl);
+  }
+
+  // Render a full stored message list.
+  function renderMessages(messages) {
+    var chat = $("chat");
+    chat.textContent = "";
+    var lastUser = null, callIds = {}, results = {};
+    messages.forEach(function (m) {
+      if (m.role === "assistant") { (m.tool_calls || []).forEach(function (tc) { if (tc && tc.id) { callIds[tc.id] = 1; } }); }
+      else if (m.role === "tool" && m.tool_call_id) { results[m.tool_call_id] = m; }
+    });
+    messages.forEach(function (m, idx) {
+      if (m.role === "user") {
+        lastUser = m.content;
+        var bubble = document.createElement("div");
+        bubble.className = "msg user";
+        renderImageThumbnails(bubble, m.content || "");
+        var clean = String(m.content || "").replace(/\[image\]\s*/gi, "").replace(/_pics\/[A-Za-z0-9._-]+\.(?:png|jpg|jpeg|gif|webp|bmp)/gi, "").trim();
+        if (clean) { renderText(bubble, clean); }
+        // Add copy button
+        var copyBtn = document.createElement("button");
+        copyBtn.className = "msg-action-btn";
+        copyBtn.textContent = "📋";
+        copyBtn.onclick = function () { try { navigator.clipboard.writeText(String(m.content || "")); } catch (e) {} };
+        copyBtn.title = "Copy"; copyBtn.setAttribute("aria-label", "Copy message");
+        footOf(bubble).appendChild(copyBtn);
+        addTimeLabel(bubble, m.ts);
+        // shown on hover (desktop) or after a tap (touch); keeps long chats clean
+        bubble.addEventListener("click", function (e) {
+          if (window.matchMedia && window.matchMedia("(hover: none)").matches && !e.target.closest("a, button")) { bubble.classList.toggle("show-actions"); }
+        });
+        chat.appendChild(bubble);
+      } else if (m.role === "assistant") {
+        if (m.thinking && (m.thinking.text || typeof m.thinking.secs === "number")) { chat.appendChild(makeThinkRow(m.thinking.id || ("t" + idx), m.thinking.secs, m.thinking.text || "", false)); }
+        if (m.content) {
+          var bubble = document.createElement("div");
+          bubble.className = "msg assistant";
+          renderText(bubble, m.content);
+          renderImageIfPath(bubble, m.content);
+          addModelLabel(bubble, m.model);
+          if (m.stopped) { addStoppedLabel(bubble); }
+          addTimeLabel(bubble, m.ts);
+          addMessageActions(bubble, m.content, idx);
+          chat.appendChild(bubble);
+        }
+        (m.tool_calls || []).forEach(function (tc) {
+          var fn = (tc.function && tc.function.name) || "tool", raw = (tc.function && tc.function.arguments) || "{}", r = results[tc.id];
+          var res = r ? { text: unwrapResult(r.content), error: /^\s*Error\b/.test(unwrapResult(r.content)), suspicious: !!r.suspicious } : null;
+          chat.appendChild(makeToolRow(tc.id || ("c" + idx), toolBrief(fn, raw), toolDetail(fn, raw), res, false));
+        });
+      } else if (m.role === "tool") {
+        if (!(m.tool_call_id && callIds[m.tool_call_id])) { addTool(chat, m.content || ""); }
+      }
+    });
+    regroupActs();
+    if (lastUser) { lastUserMessage = lastUser; }
+    scrollBottom();
+  }
+
+  // Upload pending images and return array of relative paths.
+  function uploadPendingImages() {
+    var promises = pendingImages.map(function (entry) {
+      var fd = new FormData();
+      fd.append("file", entry.file);
+      return fetch("/api/upload", { method: "POST", body: fd })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          if (data && data.ok && data.relative_path) {
+            return data.relative_path;
+          }
+          throw new Error((data && data.error) ? data.error : "load error");
+        });
+    });
+    return Promise.all(promises);
+  }
+
+  // Build user bubble with image thumbnails (capped) + links, then typed text.
+  function renderUserMessageWithImages(imagePaths, text) {
+    var chat = $("chat");
+    var div = document.createElement("div");
+    div.className = "msg user";
+    if (window.ImgUI && imagePaths.length) { ImgUI.thumbs(div, imagePaths); imagePaths = []; }
+    imagePaths.forEach(function (relPath) {
+      var a = document.createElement("a");
+      a.href = "/pics/" + relPath.split("/").pop();
+      a.target = "_blank";
+      var img = document.createElement("img");
+      img.src = "/thumbs/" + relPath.split("/").pop();
+      img.loading = "lazy";
+      img.style.maxWidth = "260px";
+      img.style.maxHeight = "260px";
+      img.style.objectFit = "contain";
+      img.style.borderRadius = "6px";
+      img.style.margin = "4px 0";
+      img.style.display = "block";
+      a.appendChild(img);
+      var pathLink = document.createElement("a");
+      pathLink.href = "/pics/" + relPath.split("/").pop();
+      pathLink.target = "_blank";
+      pathLink.textContent = relPath;
+      pathLink.style.fontSize = "11px";
+      pathLink.style.color = "#7aa2f7";
+      pathLink.style.textDecoration = "underline";
+      pathLink.style.marginTop = "4px";
+      pathLink.style.display = "inline-block";
+      div.appendChild(a);
+      div.appendChild(pathLink);
+    });
+    if (text && text.trim()) {
+      var span = document.createElement("span");
+      span.textContent = text;
+      div.appendChild(span);
+    }
+    addTimeLabel(div, Date.now() / 1000);
+    chat.appendChild(div);
+    scrollBottom();
+  }
+
+  // Send the current input to /api/chat.
+  // One chat turn streamed from POST /api/chat/stream (Server-Sent Events). The answer grows in a live bubble, the model's tool calls
+  // appear as quiet action lines between the texts, Stop (POST /api/chat/stop) ends the generation on the server. Resolves with an
+  // object like the old /api/chat answer ({ok, answer, model, audio_path} | {needs_approval, request_id, tool, args} | {ok:false, error})
+  // plus rendered:true when the bubbles were drawn here.
+  var streamSession = null;
+  function addStoppedLabel(bubbleEl) {
+    var l = document.createElement("div"); l.className = "msg-stopped"; l.textContent = "stopped"; bubbleEl.appendChild(l);
+  }
+  function toolLine(text) {
+    var d = document.createElement("div"); d.className = "tool-line"; d.textContent = "⚙ " + text; $("chat").appendChild(d);
+  }
+  function streamTurn(body, sentSession) {
+    var live = function () { return currentSession === sentSession; };
+    if (!(window.ReadableStream && window.TextDecoder && typeof fetch === "function")) {
+      return api("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: sendAbort ? sendAbort.signal : undefined });
+    }
+    streamSession = sentSession;
+    var cur = null, acc = "", timer = null, model = body.model, result = null, started = false, thinkRow = null, thinkText = "", liveRows = {};
+    function ensureBubble() {
+      if (!cur) { cur = document.createElement("div"); cur.className = "msg assistant streaming"; $("chat").appendChild(cur); acc = ""; }
+      return cur;
+    }
+    function paint() {
+      timer = null;
+      if (!cur) { return; }
+      var atBottom = !userScrolledUp;
+      cur.textContent = ""; renderText(cur, acc);
+      if (atBottom) { scrollBottom(); }
+    }
+    function closeSegment() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (cur) { paint(); cur.classList.remove("streaming"); cur = null; }
+    }
+    function finish(text, data, stopped) {
+      if (!live()) { return; }
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (!text) { closeSegment(); return; }
+      var b = ensureBubble();
+      b.classList.remove("streaming"); b.textContent = "";
+      renderText(b, text); renderImageIfPath(b, text);
+      addModelLabel(b, data.model || model);
+      if (stopped) { addStoppedLabel(b); }
+      addTimeLabel(b, Date.now() / 1000);
+      addMessageActions(b, text, -1);
+      cur = null;
+      if (!stopped) { autoSpeak(b, text, data); }
+    }
+    function onEvent(ev) {
+      if (ev.type === "start") { started = true; $("status").className = ""; $("status").textContent = "generating…"; return; }
+      if (ev.type === "delta") {
+        if (!live()) { return; }
+        ensureBubble(); acc += ev.text || "";
+        if (!timer) { timer = setTimeout(paint, 80); }
+        return;
+      }
+      if (ev.type === "think_start") { if (live()) { closeSegment(); thinkText = ""; thinkRow = makeThinkRow(ev.id, null, "", true); $("chat").appendChild(thinkRow); scrollBottom(); } return; }
+      if (ev.type === "think") { if (live() && thinkRow) { thinkText += ev.text || ""; var tp = thinkRow.querySelector(".tres"); if (tp) { tp.textContent = thinkText; tp.scrollTop = tp.scrollHeight; } } return; }
+      if (ev.type === "think_end") { if (live() && thinkRow) { thinkRow.querySelector(".trow").textContent = "💭 thinking · " + fmtSecs(ev.secs || 0); thinkRow = null; } return; }
+      if (ev.type === "tool") {
+        if (live()) {
+          closeSegment();
+          var row = makeToolRow(ev.id || ("live" + Date.now()), ev.args || ev.name, ev.detail || ev.args || ev.name, null, true);
+          liveRows[ev.id] = row; $("chat").appendChild(row); regroupActs(); scrollBottom();
+        }
+        return;
+      }
+      if (ev.type === "toolres") { var lr = liveRows[ev.id]; if (lr) { setToolResult(lr, { text: ev.text || "", error: !!ev.error, suspicious: !!ev.suspicious }); delete liveRows[ev.id]; } return; }
+      if (ev.type === "needs_approval") {
+        Object.keys(liveRows).forEach(function (k) { liveRows[k].remove(); delete liveRows[k]; }); regroupActs();    // the call is repeated after the permission
+        result = { needs_approval: true, request_id: ev.request_id, tool: ev.tool, args: ev.args };
+        return;
+      }
+      if (ev.type === "done") { Notify.show("turn", "Answer ready: " + (chatLabel || "chat"), (ev.answer || "").slice(0, 160), "chatturn:" + currentSession + ":" + Date.now(), "/?s=" + encodeURIComponent(currentSession || "")); finish(ev.answer || "", ev, false); result = { ok: true, answer: ev.answer || "", model: ev.model || model, audio_path: ev.audio_path, rendered: live() }; return; }
+      if (ev.type === "stopped") {
+        if (live()) { if (!ev.answer && cur) { closeSegment(); } else { finish(ev.answer || acc, ev, true); } }
+        result = { ok: true, stopped: true, answer: ev.answer || "", model: ev.model || model, rendered: live() };
+        return;
+      }
+      if (ev.type === "error") { Notify.show("errors", "Error in chat: " + (chatLabel || "chat"), String(ev.error || "").slice(0, 160), "chatturn:" + currentSession + ":" + Date.now(), "/?s=" + encodeURIComponent(currentSession || "")); closeSegment(); result = { ok: false, error: ev.error || "Unknown error" }; return; }
+    }
+    return fetch("/api/chat/stream", { method: "POST", headers: authHeaders(), body: JSON.stringify(body), signal: sendAbort ? sendAbort.signal : undefined }).then(function (res) {
+      var nt = res.headers.get("X-Refreshed-Token"); if (nt) { setToken(nt); }
+      if (!res.ok || !res.body) {
+        if (res.status === 401) { clearToken(); showLoginOverlay(true); showLogoutBtn(false); }
+        return res.text().then(function (t) { var m = t; try { m = JSON.parse(t).error || t; } catch (e) { /* plain text */ } throw new Error(m || ("HTTP " + res.status)); });
+      }
+      var reader = res.body.getReader(), dec = new TextDecoder(), buf = "";
+      function handleBlock(block) {
+        block.split("\n").forEach(function (line) {
+          if (line.indexOf("data:") !== 0) { return; }
+          try { onEvent(JSON.parse(line.slice(5).trim())); } catch (e) { /* a broken line is skipped */ }
+        });
+      }
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) { if (buf.trim()) { handleBlock(buf); } return; }
+          buf += dec.decode(r.value, { stream: true });
+          var i;
+          while ((i = buf.indexOf("\n\n")) >= 0) { var blk = buf.slice(0, i); buf = buf.slice(i + 2); handleBlock(blk); }
+          return pump();
+        });
+      }
+      return pump();
+    }).then(function () {
+      closeSegment();
+      return result || { ok: false, error: started ? "The answer stream ended unexpectedly" : "No answer" };
+    }, function (err) {
+      closeSegment();
+      throw err;
+    });
+  }
+
+  function send() {
+    if (sending) { return; }
+    var sentSession = currentSession;
+    var text = $("input").value;
+    lastUserMessage = text;
+    if (!text.trim() && pendingImages.length === 0) { return; }
+    if (!currentSession) { setError("No active chat"); return; }
+
+    sending = true;
+    userScrolledUp = false;
+    if (autoPlayEnabled) { UX.ttsWarm(api); }         // wake the voice service while the answer is being written
+    sendAbort = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    setSendUI(true);
+    $("status").className = "";
+    $("status").textContent = "...";
+    var body = null;
+    var model = $("modelSel").value; // Get model early to check vision capability
+
+    // Upload pending images first
+    uploadPendingImages().then(function (imagePaths) {
+      // Build message: [image] <path> lines + typed text
+      var messageLines = imagePaths.map(function (p) { return "[image] " + p; });
+      if (text.trim()) { messageLines.push(text); }
+      var message = messageLines.join("\n");
+
+      // Show user bubble immediately with capped thumbnails + text
+      renderUserMessageWithImages(imagePaths, text);
+      cmp.push(text);
+      $("input").value = "";
+      autoGrowInput();
+      // Capture data URLs from pendingImages BEFORE clearing
+      var imageDataUrls = pendingImages.map(function (e) { return e.dataUrl; }).filter(Boolean);
+      
+      // Clear pending and re-render composer preview
+      pendingImages.length = 0;
+      renderPendingImages();
+
+      body = {
+        session_id: currentSession,
+        message: message,
+        agent: $("agentSel").value,
+        model: model
+      };
+      if (currentEffort()) { body.reasoning_effort = currentEffort(); }
+
+      // If vision model and we have image data URLs, include them
+      if (isVisionModel(model) && imageDataUrls.length > 0) {
+        body.images = imageDataUrls;
+      }
+
+      return streamTurn(body, sentSession);
+    }).then(function (data) {
+      if (data && data.needs_approval) {
+        // Store approval context and show modal
+        pendingApproval = {
+          request_id: data.request_id,
+          tool: data.tool,
+          args: data.args,
+          body: body
+        };
+        showApprovalModal(data.request_id, data.tool, data.args);
+        playClick();
+        // Don't show error, don't append assistant message yet
+        // The flow continues when user clicks approve/deny
+        sending = false;
+        setSendUI(false);
+        $("status").className = "";
+        $("status").textContent = "waiting for permission...";
+        return; // Exit early, don't proceed to normal response handling
+      }
+      if (currentSession !== sentSession) {
+        // user switched to another chat; do not render the response here (it is saved to the session already)
+        return refreshSessions();
+      }
+      if (data && data.rendered) {
+        $("status").className = "";
+        $("status").textContent = (data.stopped ? "stopped · " : "") + "model: " + (data.model || model);
+        scrollBottom();
+        return refreshSessions();
+      }
+      if (data && data.ok) {
+        var answer = data.answer || "";
+        var bubble = document.createElement("div");
+        bubble.className = "msg assistant";
+        renderText(bubble, answer);
+        addModelLabel(bubble, data.model);
+        addTimeLabel(bubble, Date.now() / 1000);
+        addMessageActions(bubble, answer, -1); // -1 indicates a new message not yet in history
+        chat.appendChild(bubble);
+        autoSpeak(bubble, answer, data);
+        $("status").className = "";
+        $("status").textContent = "model: " + (data.model || model);
+      } else {
+        showError((data && data.error) ? data.error : "Unknown error");
+      }
+      scrollBottom();
+      return refreshSessions();
+    }).catch(function (err) {
+      if (err && err.name === "AbortError") {
+        $("status").className = "";
+        $("status").textContent = "stopped (an answer that still arrives will be kept in the chat)";
+        return;
+      }
+      showError(err.message || String(err));
+      // Refresh the session list even after a failed send.
+      return refreshSessions().catch(function () {});
+    }).then(function () {
+      sending = false;
+      sendAbort = null;
+      setSendUI(false);
+    });
+  }
+  var sendAbort = null;
+  function setSendUI(busy) {
+    var b = $("send");
+    b.disabled = false;
+    b.textContent = busy ? "Stop" : "Send";
+    b.classList.toggle("stop", !!busy);
+    b.title = busy ? "Stop the generation" : "Send";
+  }
+  function onSendClick() {
+    if (sending) {
+      $("status").className = ""; $("status").textContent = "stopping…";
+      api("/api/chat/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: streamSession || currentSession }) }).catch(function () {});
+      var ab = sendAbort;
+      setTimeout(function () { if (sending && ab && sendAbort === ab) { ab.abort(); } }, 6000);   // the server did not close the stream: give up waiting
+      return;
+    }
+    send();
+  }
+  // The input grows while you type (up to about half of the window height).
+  var cmp = { push: function () {} };
+  function autoGrowInput() { UX.autoGrow($("input"), "ux_composer_h_chat"); }
+
+  // Wire up all UI events.
+  // Update the auto-play toggle button label to reflect current state
+  var SPEAKER_ON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6v4h2.6L9 13V3L5.1 6z"/><path d="M11.2 5.6a3.4 3.4 0 0 1 0 4.8"/><path d="M12.9 3.8a6 6 0 0 1 0 8.4"/></svg>';
+  var SPEAKER_OFF = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6v4h2.6L9 13V3L5.1 6z"/><path d="M11.5 6l3.5 4M15 6l-3.5 4"/></svg>';
+  function updateAutoPlayToggleLabel() {
+    var btn = $("autoPlayToggle");
+    if (btn) {
+      btn.innerHTML = autoPlayEnabled ? SPEAKER_ON : SPEAKER_OFF;   // static constants, no user text
+      btn.classList.toggle("off", !autoPlayEnabled);
+      btn.title = autoPlayEnabled ? "Auto-play answers: on" : "Auto-play answers: off";
+    }
+  }
+
+  // ---- Phone navigation (ux step 6): panels slide over the chat; backdrop, Esc and a swipe close them ----
+  function closeNav() {
+    $("sidebar").classList.remove("open");
+    if (window.innerWidth <= 700) { $("rightPanel").classList.remove("open"); stopPanelPolling(); }
+    $("app").classList.remove("nav-open");
+  }
+  function bindSwipe() {
+    var sx = 0, sy = 0, tracking = false;
+    document.addEventListener("touchstart", function (e) {
+      if (window.innerWidth > 700 || e.touches.length !== 1) { tracking = false; return; }
+      sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true;
+    }, { passive: true });
+    document.addEventListener("touchend", function (e) {
+      if (!tracking || window.innerWidth > 700) { return; }
+      tracking = false;
+      var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) { return; }    // a clear horizontal swipe only
+      if (dx > 0 && sx < 28 && !$("sidebar").classList.contains("open")) { $("sidebar").classList.add("open"); $("app").classList.add("nav-open"); }
+      else if (dx < 0 && $("sidebar").classList.contains("open")) { closeNav(); }
+      else if (dx > 0 && $("rightPanel").classList.contains("open")) { closeNav(); }
+    }, { passive: true });
+  }
+
+  // ---- Side panels (ux step 6a): drag-resizable, state remembered in localStorage ----
+  function uxGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function uxSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var PANEL_LIMITS = { sidebar: { def: 260, min: 32, css: "--sidebar-w", key: "sw" },
+                       panel: { def: 320, min: 32, css: "--panel-w", key: "pw" } };
+  function panelMax(which) {
+    // at most half of the window, and always leave at least 240 px for the chat next to an open second panel
+    var other = which === "sidebar" ? $("rightPanel") : $("sidebar");
+    var otherW = other && other.getBoundingClientRect().width > 0 && getComputedStyle(other).display !== "none" ? other.getBoundingClientRect().width : 0;
+    return Math.max(PANEL_LIMITS[which].min, Math.min(Math.floor(window.innerWidth / 2), window.innerWidth - otherW - 240));
+  }
+  function setPanelWidth(which, px) {
+    var L = PANEL_LIMITS[which];
+    px = Math.max(L.min, Math.min(panelMax(which), Math.round(px)));
+    document.documentElement.style.setProperty(L.css, px + "px");
+    afterPanelWidth(which, px);
+    return px;
+  }
+  function afterPanelWidth(which, px) {
+    if (which === "sidebar") {
+      $("sidebar").classList.toggle("narrow", px < 110);
+      $("newChat").textContent = px < 110 ? "+" : "New chat";
+      $("sessionSearch").placeholder = px < 110 ? "🔍" : "Search chats...";
+    }
+  }
+  // Re-apply the limits (after a window resize or when the second panel opens) so the chat keeps at least 240 px.
+  function reclampPanels() {
+    ["sidebar", "panel"].forEach(function (w) {
+      var cur = parseFloat(document.documentElement.style.getPropertyValue(PANEL_LIMITS[w].css));
+      if (cur) { setPanelWidth(w, cur); }
+    });
+  }
+  function bindPanels() {
+    // one resizer for all pages (ui/common.js): drag, double click = default, width remembered
+    UX.bindResizer($("sidebarResizer"), $("sidebar"), { min: PANEL_LIMITS.sidebar.min, max: function () { return panelMax("sidebar"); },
+      def: PANEL_LIMITS.sidebar.def, key: UXKEY.sw, side: "left", cssVar: PANEL_LIMITS.sidebar.css, onwidth: function (px) { afterPanelWidth("sidebar", px); } });
+    UX.bindResizer($("panelResizer"), $("rightPanel"), { min: PANEL_LIMITS.panel.min, max: function () { return panelMax("panel"); },
+      def: PANEL_LIMITS.panel.def, key: UXKEY.pw, side: "right", cssVar: PANEL_LIMITS.panel.css, onwidth: function (px) { afterPanelWidth("panel", px); } });
+    window.addEventListener("resize", reclampPanels);
+    if (uxGet(UXKEY.so) === "0" && window.innerWidth > 700) {
+      document.getElementById("app").classList.add("sidebar-hidden");
+    }
+  }
+  // Called only after a successful login/auth check, because opening the panel starts API polling.
+  function restoreRightPanel() {
+    if (uxGet(UXKEY.po) === "1" && window.innerWidth > 700 && !$("rightPanel").classList.contains("open")) { togglePanel(); }
+  }
+
+  // ---- Microphone: the recorder is shared with the Claude page (UX.bindMic in ui/common.js), bound in bindEvents() ----
+  var micCtl = null;
+  function applyMicVisibility() {
+    var show = uxGet("ux_mic_visible") !== "0";
+    $("micBtn").style.display = show ? "" : "none";
+    if (!show) { if (micCtl) { micCtl.stop(false); } $("micCancelBtn").style.display = "none"; }
+  }
+
+  // ---- Top bar: model chip, popover and "..." menu (ux step 3) ----
+  // Reasoning effort: shown only for the models the server says honour it (GET /api/model-effort).
+  var effortCache = {};
+  function refreshEffort() {
+    var model = $("modelSel").value || "", row = $("effortRow");
+    if (!model) { row.style.display = "none"; return; }
+    function show(levels) {
+      var on = levels && levels.length > 0;
+      row.style.display = on ? "" : "none";
+      if (on) { $("effortSel").value = uxGet("chat_effort_" + model) || ""; }
+    }
+    if (effortCache[model]) { show(effortCache[model]); return; }
+    api("/api/model-effort?model=" + encodeURIComponent(model)).then(function (d) { effortCache[model] = d.levels || []; if ($("modelSel").value === model) { show(effortCache[model]); } }).catch(function () {});
+  }
+  function currentEffort() {
+    return $("effortRow").style.display !== "none" ? ($("effortSel").value || "") : "";
+  }
+  function updateModelChip() {
+    refreshEffort();
+    var a = $("agentSel"), m = $("modelSel");
+    var an = a.selectedOptions && a.selectedOptions[0] ? a.selectedOptions[0].textContent : "agent";
+    var mn = m.selectedOptions && m.selectedOptions[0] ? m.selectedOptions[0].textContent : "default model";
+    $("modelChip").textContent = an + " · " + mn + " ▾";
+    $("modelChip").classList.toggle("warn", !!$("providerError").textContent && $("providerError").style.display !== "none");
+  }
+  function closeTopMenus() {
+    ["modelPopover", "moreMenu"].forEach(function (id) { $(id).classList.remove("open"); });
+    $("modelChip").setAttribute("aria-expanded", "false");
+    $("moreBtn").setAttribute("aria-expanded", "false");
+  }
+  function toggleTopMenu(id, btnId) {
+    var open = !$(id).classList.contains("open");
+    closeTopMenus();
+    if (open) { $(id).classList.add("open"); $(btnId).setAttribute("aria-expanded", "true"); }
+  }
+  function bindTopBar() {
+    $("modelChip").onclick = function (e) { e.stopPropagation(); toggleTopMenu("modelPopover", "modelChip"); };
+    $("moreBtn").onclick = function (e) { e.stopPropagation(); toggleTopMenu("moreMenu", "moreBtn"); };
+    $("moreMenu").addEventListener("click", closeTopMenus);
+    $("modelPopover").addEventListener("click", function (e) { e.stopPropagation(); });
+    document.addEventListener("click", closeTopMenus);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeTopMenus(); closeMsgMenus(); closeNav(); clearHighlights(); } });
+    // A click on a highlighted word removes the highlight of the whole chat
+    $("chat").addEventListener("click", function (e) { if (e.target && e.target.tagName === "MARK") { clearHighlights(); } });
+    document.addEventListener("click", closeMsgMenus);
+    var obs = new MutationObserver(updateModelChip);
+    ["agentSel", "modelSel", "providerError"].forEach(function (id) {
+      obs.observe($(id), { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+      $(id).addEventListener("change", updateModelChip);
+    });
+    updateModelChip();
+  }
+
+  function bindEvents() {
+    bindTopBar();
+    applyMicVisibility();
+    $("newChat").onclick = function () { createSession(); };
+    $("send").onclick = onSendClick;
+    $("input").addEventListener("input", autoGrowInput);
+    UX.bindCollapse({ root: $("main"), btn: $("rowsToggle"), key: "ux_rows_collapsed_chat" });
+    cmp = UX.bindComposer({ el: $("input"), grow: autoGrowInput, hist: function () { return "chat"; }, heightKey: "ux_composer_h_chat" });
+    bindChatScroll();
+    var touchKeyboard = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;   // Enter = new line there, send with the button
+    $("input").addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey && !touchKeyboard) {
+        e.preventDefault();
+        send();
+      }
+    });
+
+    $("agentSel").onchange = function () { localStorage.setItem(LS.agent, this.value); };
+    $("providerSel").onchange = function () {
+      localStorage.setItem(LS.provider, this.value);
+      localStorage.removeItem(LS.model); // old model id does not belong to the new provider
+      $("providerError").textContent = "";
+      $("providerError").style.display = "none";
+      fillModels();
+    };
+    $("modelSel").onchange = function () { localStorage.setItem(LS.model, this.value); refreshEffort(); };
+    $("effortSel").onchange = function () { var m = $("modelSel").value; if (m) { uxSet("chat_effort_" + m, this.value); } };
+    $("modelFilter").oninput = fillModels;
+    $("freeOnly").onchange = fillModels;
+
+    $("refreshProviders").onclick = function () {
+      var btn = this;
+      btn.disabled = true;
+      loadProviders(true).then(function () {
+        btn.disabled = false;
+        $("status").className = "";
+        $("status").textContent = "";
+      }).catch(function (err) {
+        btn.disabled = false;
+        setError(err.message);
+      });
+    };
+
+    $("attachBtn").onclick = function () { $("fileInput").click(); };
+    micCtl = UX.bindMic({ btn: $("micBtn"), cancel: $("micCancelBtn"), input: $("input"), api: api, onError: setError, grow: autoGrowInput });
+    $("fileInput").onchange = function () {
+      var files = this.files;
+      for (var i = 0; i < files.length; i++) {
+        var file = files[i];
+        if (file.type && file.type.indexOf("image") === 0) {
+          addPendingImage(file);
+        } else {
+          // Non-image files: upload immediately as before
+          (function (file) {
+            var fd = new FormData();
+            fd.append("file", file);
+            fetch("/api/upload", { method: "POST", body: fd })
+              .then(function (res) { return res.json(); })
+              .then(function (data) {
+if (data && data.ok) {
+                  addBubble($("chat"), "user", "📎 " + data.relative_path);
+                  scrollBottom();
+                } else {
+                  setError((data && data.error) ? data.error : "load error");
+                }
+              })
+              .catch(function (err) { setError(err.message); });
+          })(file);
+        }
+      }
+      this.value = "";
+    };
+
+    // Paste image into composer (Ctrl+V)
+    $("input").addEventListener("paste", function (e) {
+      var items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (var i = 0; i < items.length; i++) {
+        var item = items[i];
+        if (item.type && item.type.indexOf("image") === 0) {
+          var file = item.getAsFile();
+          if (!file) return;
+          addPendingImage(file);
+          e.preventDefault();
+          return;
+        }
+      }
+    });
+
+    // Drag-drop image into chat window
+    var chatEl = $("chat");
+    chatEl.addEventListener("dragover", function (e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    });
+    chatEl.addEventListener("drop", function (e) {
+      e.preventDefault();
+      var files = e.dataTransfer.files;
+      if (!files || !files.length) return;
+      for (var i = 0; i < files.length; i++) {
+        var file = files[i];
+        if (file.type && file.type.indexOf("image") === 0) {
+          addPendingImage(file);
+          return;
+        }
+      }
+    });
+
+    // ---- the Settings window (ui/settings.js): every setting acts at once; a refused one returns to the old value and shows the reason ----
+    function postSettings(body) { return api("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+    var workdirWas = "", webAccess = null;
+    function loadChatSettings() {
+      api("/api/settings").then(function (data) {
+        workdirWas = localStorage.getItem(LS.workdir) || data.workdir || "";
+        $("workdir").value = workdirWas;
+        webAccess = !!data.web_access; SettingsUI.setSwitch($("webAccessToggle"), webAccess);
+        $("settingsInfo").textContent = "permissions: " + JSON.stringify(data.permissions || {});
+        setWin.refresh();
+      }).catch(function (err) { SettingsUI.rowError($("workdir"), err.message); });
+      loadBashAllow();
+    }
+    var micToggle = document.createElement("button"); micToggle.type = "button"; micToggle.id = "micShowToggle"; micToggle.setAttribute("role", "switch"); micToggle.setAttribute("aria-label", "Show the microphone button");
+    micToggle.onclick = function () { var on = !SettingsUI.isOn(micToggle); SettingsUI.setSwitch(micToggle, on); uxSet("ux_mic_visible", on ? "1" : "0"); applyMicVisibility(); };
+    var setWin = SettingsUI.init({
+      dialog: $("setDialog"), opener: $("moreBtn"),
+      onClose: function () { UX.voiceStop(); },
+      cats: [
+        { id: "voice", name: "Voice", fill: true, words: "voice microphone speech read aloud tts", summary: function () { var e = UX.sttEngine(); return "Recognition: " + UX.micLangName() + (e ? " \u00b7 " + UX.sttName(e) : "") + " \u00b7 auto-play " + (autoPlayEnabled ? "on" : "off"); },
+          show: function () { SettingsUI.setSwitch(micToggle, uxGet("ux_mic_visible") !== "0"); SettingsUI.voice($("paneVoice"), { api: api, micToggle: micToggle, autoPlay: { get: function () { return autoPlayEnabled; }, toggle: function () { $("autoPlayToggle").click(); } } }); } },
+        { id: "not", name: "Notifications", fill: true, words: "notifications sound alerts", summary: function () { var n = window.Notify && Notify.prefs(); return n && n.enabled && Notify.canNotify() && Notification.permission === "granted" ? "On for this device" : "Off on this device"; }, show: function () { Notify.render($("notBox")); } },
+        { id: "chat", name: "Chat and data", words: "chat data folder internet", summary: function () { return webAccess === null ? "Internet access, project folder" : "Internet " + (webAccess ? "on" : "off"); }, show: loadChatSettings },
+        { id: "sec", name: "Security", words: "security log out", summary: function () { return "Log out"; } },
+        { id: "trash", name: "Trash", words: "trash deleted restore", summary: function () { return "Deleted chats"; }, show: loadTrash }
+      ]
+    });
+    UX.openSettings = function (cat, r) { setWin.open(cat, r); };
+    openTrash = function () { setWin.open("trash"); };
+    $("settingsBtn").onclick = function () { $("moreMenu").classList.remove("open"); setWin.open(); };
+    function loadBashAllow() {
+      api("/api/permission/bash-allow").then(function (d) {
+        var box = $("bashAllowList"); box.textContent = "";
+        if (!(d.commands || []).length) { box.textContent = "(none)"; return; }
+        d.commands.forEach(function (c) {
+          var row = document.createElement("div"), t = document.createElement("code"), b = document.createElement("button");
+          t.textContent = c; b.textContent = "Remove"; b.style.marginLeft = "8px";
+          b.onclick = function () { api("/api/permission/bash-allow/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command: c }) }).then(loadBashAllow); };
+          row.appendChild(t); row.appendChild(b); box.appendChild(row);
+        });
+      }).catch(function () {});
+    }
+    $("webAccessToggle").onclick = function () {
+      var box = this, on = !SettingsUI.isOn(box); SettingsUI.setSwitch(box, on); SettingsUI.rowError(box, "");
+      postSettings({ web_access: on }).then(function () { webAccess = on; setWin.refresh(); }).catch(function (err) { SettingsUI.setSwitch(box, !on); SettingsUI.rowError(box, "Not saved: " + err.message); });
+    };
+    $("workdir").onchange = function () {
+      var box = this, v = box.value; SettingsUI.rowError(box, "");
+      postSettings({ workdir: v }).then(function () {
+        workdirWas = v; localStorage.setItem(LS.workdir, v);
+        $("status").className = "";
+        $("status").textContent = "settings saved";
+      }).catch(function (err) { box.value = workdirWas; SettingsUI.rowError(box, "Not saved: " + err.message); });
+    };
+
+    $("toggleSidebar").onclick = function () {
+      if (window.innerWidth <= 700) {
+        var willOpen = !$("sidebar").classList.contains("open");
+        closeNav();
+        if (willOpen) { $("sidebar").classList.add("open"); $("app").classList.add("nav-open"); }
+        return;
+      }
+      $("sidebar").classList.toggle("open");
+      document.getElementById("app").classList.toggle("sidebar-hidden");
+      uxSet(UXKEY.so, document.getElementById("app").classList.contains("sidebar-hidden") ? "0" : "1");
+    };
+    $("navBackdrop").onclick = closeNav;
+    bindNav();
+    $("galleryBtn").onclick = function () { $("moreMenu").classList.remove("open"); if (!currentSession) { return; } ImgUI.openGallery(); };
+    bindSwipe();
+    $("panelIconBtn").onclick = togglePanel;
+    Array.prototype.forEach.call(document.querySelectorAll("#panelTabs button[data-tab]"), function (b) { b.onclick = function () { switchTab(b.dataset.tab); }; });
+    bindPanels();
+
+    // New feature handlers
+    $("panelToggle").onclick = togglePanel;
+    $("logoutBtn").onclick = doLogout;
+    $("autoPlayToggle").onclick = function () {
+      autoPlayEnabled = !autoPlayEnabled;
+      uxSet(LS.autoPlay, autoPlayEnabled ? "1" : "0");
+      updateAutoPlayToggleLabel();
+    };
+    $("newGroupBtn").onclick = function () {
+      var name = (window.prompt("Name of the new group") || "").trim();
+      if (!name) { return; }
+      var gid = "g" + Date.now().toString(36);
+      loadChatMeta().then(function () { saveChatMeta(function (c) { c.groups.push({ id: gid, name: name.slice(0, 60) }); }); });
+    };
+    $("showArchived").checked = uxGet("ux_chat_show_archived") === "1";
+    $("showArchived").onchange = function () { uxSet("ux_chat_show_archived", this.checked ? "1" : "0"); renderSessionList(lastList, lastQuery); };
+    $("loginSubmit").onclick = doLogin;
+    $("loginCodeSubmit").onclick = verify2fa; $("loginPasskey").onclick = usePasskey;
+    $("loginCode").addEventListener("keydown", function (e) { if (e.key === "Enter") { verify2fa(); } });
+    $("loginPassword").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { doLogin(); }
+    });
+
+    // Approval modal handlers
+    $("alwaysBtn").onclick = function () { $("approveBtn").onclick(true); };
+    $("approveBtn").onclick = function (always) {
+      if (!pendingApproval) return;
+      var rid = pendingApproval.request_id;
+      api("/api/permission/allow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request_id: rid, always: always === true })
+      }).then(function (data) {
+        if (data && data.ok && pendingApproval && pendingApproval.sub) { pendingApproval = null; hideApprovalModal(); return; }
+        if (data && data.ok) {
+          // Re-send the same chat request with resume=true
+          var body = pendingApproval.body;
+          body.resume = true;
+          pendingApproval = null;
+          hideApprovalModal();
+          sending = true; setSendUI(true);
+          streamTurn(body, currentSession).then(function (data) {
+            if (data && data.needs_approval) {           // another tool needs a permission: the same modal again
+              pendingApproval = { request_id: data.request_id, tool: data.tool, args: data.args, body: body };
+              showApprovalModal(data.request_id, data.tool, data.args);
+              playClick();
+              $("status").className = ""; $("status").textContent = "waiting for permission...";
+              return;
+            }
+            if (data && data.rendered) {
+              $("status").className = "";
+              $("status").textContent = (data.stopped ? "stopped · " : "") + "model: " + (data.model || body.model);
+            } else if (data && data.ok) {
+              var answer = data.answer || "";
+              var bubble = document.createElement("div");
+              bubble.className = "msg assistant";
+              renderText(bubble, answer);
+              addModelLabel(bubble, data.model);
+              addTimeLabel(bubble, Date.now() / 1000);
+              addMessageActions(bubble, answer, -1);
+              $("chat").appendChild(bubble);
+              autoSpeak(bubble, answer, data);
+              $("status").className = "";
+              $("status").textContent = "model: " + (data.model || body.model);
+            } else {
+              showError((data && data.error) ? data.error : "Unknown error");
+            }
+            scrollBottom();
+            return refreshSessions();
+          }).catch(function (err) {
+            if (!(err && err.name === "AbortError")) { showError(err.message || String(err)); }
+            return refreshSessions().catch(function () {});
+          }).then(function () {
+            if (!pendingApproval) { sending = false; sendAbort = null; setSendUI(false); }
+          });
+        } else {
+          showError(data.error || "Permission error");
+        }
+      }).catch(function (err) {
+        showError(err.message || String(err));
+      });
+    };
+
+    $("denyBtn").onclick = function () {
+      if (!pendingApproval) return;
+      var rid = pendingApproval.request_id;
+      api("/api/permission/deny", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request_id: rid })
+      }).then(function () {
+        pendingApproval = null;
+        hideApprovalModal();
+        setError("denied");
+      }).catch(function (err) {
+        showError(err.message || String(err));
+      });
+    };
+
+    // Search sessions
+    var searchDebounce = null;
+    $("sessionSearch").addEventListener("input", function () {
+      clearTimeout(searchDebounce);
+      var q = this.value.trim();
+      currentSearchQuery = q;
+      searchDebounce = setTimeout(function () {
+        refreshSessions().catch(function (err) { setError(err.message); });
+      }, 250);
+    });
+  }
+
+  // Trash: deleted chats are moved (sessions/_trash on the server), restored here, erased only after a double confirmation.
+  var openTrash = function () {};            // set in bindEvents: opens the Trash category of Settings
+  function loadTrash() {
+    var box = $("trashList"); box.textContent = "Loading…";
+    api("/api/trash").then(function (d) {
+      box.textContent = "";
+      var rows = d.entries || [];
+      $("trashInfo").textContent = rows.length ? "Restore puts the chat back into the list, with its group." : "The trash is empty.";
+      rows.forEach(function (t) {
+        var row = document.createElement("div"); row.className = "trrow";
+        var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = t.title + " (" + t.count + " msg, deleted " + new Date(t.deleted * 1000).toLocaleString("en-GB") + ")"; row.appendChild(nm);
+        var rs = document.createElement("button"); rs.textContent = "Restore";
+        rs.onclick = function () { api("/api/trash/restore", { method: "POST", body: JSON.stringify({ id: t.id }) }).then(function () { loadTrash(); return refreshSessions(); }).catch(function (e) { setError(e.message); }); };
+        var pg = document.createElement("button"); pg.textContent = "Delete forever";
+        pg.onclick = function () {
+          if (!confirm("Delete «" + t.title + "» forever? This cannot be undone.")) { return; }
+          if (!confirm("Really delete it forever?")) { return; }
+          api("/api/trash/purge", { method: "POST", body: JSON.stringify({ id: t.id, confirm: true }) }).then(loadTrash).catch(function (e) { setError(e.message); });
+        };
+        row.appendChild(rs); row.appendChild(pg); box.appendChild(row);
+      });
+    }).catch(function (e) { box.textContent = ""; $("trashInfo").textContent = "Could not load the trash: " + e.message; });
+  }
+
+  // Boot: check auth, then load agents and providers, then restore or create a session.
+  function init() {
+    if (window.ImgUI) {
+      ImgUI.init({ sid: function () { return currentSession; }, onLogin: function () {},
+        url: function (path, w) { return (w ? "/thumbs/" : "/pics/") + String(path).split("/").pop(); },
+        galleryUrl: function (sid) { return "/api/sessions/" + encodeURIComponent(sid) + "/images"; } });
+    }
+    bindEvents();
+    // Request notification permission on load
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission();
+    }
+    // Load token from localStorage on startup
+    authToken = getToken();
+    // Load auto-play setting from localStorage (default OFF)
+    var savedAutoPlay = uxGet(LS.autoPlay);
+    if (savedAutoPlay !== null) {
+      autoPlayEnabled = savedAutoPlay === "1";
+    }
+    updateAutoPlayToggleLabel();
+    checkAuth().then(function (authed) {
+      // Not logged in: show only the login window; the UI loads after a successful login (see doLogin)
+      if (!authed) return;
+      if (goNext()) return;
+      return loadAgents().then(function () {
+        restoreRightPanel();
+        // loadProviders(false) removed - model list loads only when user clicks "Refresh list"
+        var saved = localStorage.getItem(LS.session);
+        return startSession();
+      });
+    }).catch(function (err) {
+      setError(err.message);
+    });
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

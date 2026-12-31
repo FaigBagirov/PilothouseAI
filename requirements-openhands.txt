@@ -1,0 +1,2 @@
+# Optional: only SubAgentManager.create_subagent uses it (the chat page's own subagents do not). The server starts without it.
+openhands-sdk>=1.0

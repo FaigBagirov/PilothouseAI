@@ -1,0 +1,39 @@
+# LiteLLM proxy config for the chat page. ASCII only (LiteLLM reads this file with a legacy codec on Windows).
+# Host and port are given on the command line by run.py ([litellm] in config.toml).
+# Each entry routes one "<provider>/<model id>"; the web server fetches the live model list from each provider and sends the
+# chosen id here. No fallback chains: the model the user picked is the only one that is called.
+# Provider keys are read from environment variables (see .env.example). Add or remove entries freely:
+# https://docs.litellm.ai/docs/providers
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+litellm_settings:
+  drop_params: true
+  request_timeout: 300          # keep in step with [litellm] timeout in config.toml (slow free models can take minutes)
+
+model_list:
+  - model_name: "groq/openai/gpt-oss-120b"
+    litellm_params:
+      model: "groq/openai/gpt-oss-120b"
+      api_key: os.environ/GROQ_API_KEY
+  - model_name: "groq/openai/gpt-oss-20b"
+    litellm_params:
+      model: "groq/openai/gpt-oss-20b"
+      api_key: os.environ/GROQ_API_KEY
+  - model_name: "groq/whisper-large-v3-turbo"     # voice input ([models] transcribe); Groq free tier
+    litellm_params:
+      model: "groq/whisper-large-v3-turbo"
+      api_key: os.environ/GROQ_API_KEY
+    model_info:
+      mode: audio_transcription
+  - model_name: "gemini/gemini-2.5-flash-lite"
+    litellm_params:
+      model: "gemini/gemini-2.5-flash-lite"
+      api_key: os.environ/GEMINI_API_KEY
+  # Only free-tier models are listed by default. A paid model (it spends credits on every call) can be added the same way.
+  # Free OpenRouter models change often; the ":free" suffix marks them. Example:
+  # - model_name: "openrouter/<vendor>/<model>:free"
+  #   litellm_params:
+  #     model: "openrouter/<vendor>/<model>:free"
+  #     api_key: os.environ/OPENROUTER_API_KEY

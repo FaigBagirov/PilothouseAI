@@ -1,0 +1,169 @@
+# PilothouseAI - the one settings file.
+# Copy to config.toml and edit. Every key is optional; the value shown is the default.
+# Relative paths are resolved against the folder that contains this file.
+# SECRETS DO NOT BELONG HERE: put API keys, LITELLM_MASTER_KEY, WEB_SIMPLE_PASSWORD, WEB_SIMPLE_JWT_SECRET into the environment
+# or into the .env file (see .env.example).
+
+[general]
+data_dir = "data"            # root for everything the services write (chats, bridge state, logs, pid files)
+env_file = ".env"            # optional file with KEY=value lines (secrets); the real environment wins
+python   = ""                # interpreter used to start the services; empty = the one that runs run.py (use your venv's python)
+
+[web]                        # the FastAPI site: free-models chat on "/", Claude sessions on "/claude/live"
+host = "127.0.0.1"           # keep 127.0.0.1 unless a VPN / reverse proxy in front of it handles access (see README, Security)
+port = 8085
+data_dir = ""                # empty = <general.data_dir>/web
+default_workdir = ""         # folder the chat agents work in; empty = your home folder
+default_model = "groq/openai/gpt-oss-120b"     # used when neither the request nor the chat names a model
+auth_enabled = false         # true = login required (WEB_SIMPLE_PASSWORD_HASH or WEB_SIMPLE_PASSWORD from .env). REQUIRED for anything but localhost.
+trusted_proxy = false        # true = a reverse proxy on THIS computer appends X-Forwarded-For; the client address is then the right-most
+                             # hop that is not loopback (what the proxy saw). false = the header is ignored for the client address.
+local_key_routes = false     # true = local tools may start/poll chat subagents with X-Local-Key (the gateway key) from 127.0.0.1 without
+                             # the password. Keep false behind a reverse proxy on the same computer: every request then looks local.
+web_access_enabled = false   # initial state of the "web access" switch for agent tools (web_fetch / web_search)
+token_refresh_after = 900    # seconds after which an active page gets a fresh 12 h login token
+twofa_file = ""              # TOTP / passkey store; empty = <web data_dir>/auth_2fa.json
+gzip = true                  # compress JSON / HTML / JS / CSS answers of 1 KB and more (false = off, e.g. when a reverse proxy compresses)
+thread_delta = true          # the Claude page asks only for the new part of a session's thread (false = always the whole thread)
+data_saver = "auto"          # page default of "Data saver" (slower refresh) until the user picks it in Settings -> Chat and data: "auto" = on when the
+                             # browser asks to save data or the link is 2g / 3g, "on", "off"
+raise_priority = false       # true = the web server raises its own process priority to "above normal" (Windows), so the page keeps answering
+                             # while the PC runs at 100 % CPU; false (default) = the priority the launcher gave it is left alone
+images_on_tap = "phone"      # page default of "Load images on tap" until the user picks it: "phone" = on phones and with Data saver,
+                             # "always" = every device, "never" = thumbnails load by themselves
+
+[litellm]                    # the gateway the chat talks to (one OpenAI-compatible URL for every provider)
+enabled = true               # false = run.py does not start it (use your own gateway; set url)
+host = "127.0.0.1"
+port = 8090
+url = ""                     # empty = http://<host>:<port>/v1
+config = "web/config.yaml"   # LiteLLM model list; provider keys are read from the environment (see .env.example)
+command = ""                 # empty = "litellm" from PATH
+timeout = 300                # seconds the chat waits for one gateway answer (slow free models can take minutes); keep
+                             # request_timeout in the gateway's config.yaml at least as long
+
+[models]
+transcribe = "groq/whisper-large-v3-turbo"          # voice input -> text (Groq free tier). An id with "whisper" goes to /audio/transcriptions,
+                                                     # any other id must be a chat model that accepts audio (input_audio)
+transcribe_fallback = "gemini/gemini-2.5-flash-lite" # tried once when the main model fails (direct Google key, free tier); "off" = no fallback
+transcribe_language = "auto"                         # default language when the page sends none: an ISO 639-1 code ("en", "de", ...) or "auto"
+transcribe_prompt = ""                               # optional Whisper hint: a short sentence in the default language, with punctuation
+transcribe_max_mb = 25                               # size cap of one recording (the Whisper API file limit is 25 MB)
+analyze_image = "gemini/gemini-2.5-flash-lite"      # vision model for the analyze_image tool
+
+[stt]                        # OPTIONAL speech recognition on this computer (TinyASR, see web/tinyasr_cli/README.md). All empty = not used, and the page then
+                             # offers only the cloud engine. When set, TinyASR is the last step after the cloud failed (first, when the gateway refuses
+                             # connections), and a "Speech engine" choice appears in the microphone's long-press list. No built-in default paths.
+tinyasr_exe = ""             # full path of the tinyasr-cli program
+tinyasr_models = ""          # folder with en-ru-uk.tzf, tr-az.tzf and silero_vad.onnx
+local_python = ""            # full path of a Python with PyAV (pip install av) that converts the recording
+local_tmp = ""               # folder for the temporary audio files (empty = a folder in the system temp directory)
+
+[subagents]
+max_depth = 5                # how deep a subagent may spawn subagents
+max_steps = 12               # tool-call rounds per subagent
+
+[tts]                        # text to speech. Off unless enabled = true or url is set (the page then hides every read-aloud control).
+enabled = false              # true = run.py also starts the bundled Silero server (tts/silero_server.py; install it with the installer or by hand)
+url = ""                     # OR an external OpenAI-compatible speech endpoint, e.g. http://127.0.0.1:8002/v1/audio/speech (then enabled is not needed)
+port = 8002                  # port of the bundled server (always bound to 127.0.0.1)
+device = "auto"              # bundled server: auto | cpu | cuda
+python = ""                  # interpreter that has torch + lameenc (the installer makes tts/venv); empty = the launcher's python
+model_dir = ""               # where v5_5_ru.pt is kept (downloaded on first start, ~140 MB); empty = <general.data_dir>/tts/models
+rate_per_min = 60            # read-aloud requests per client and minute (the page asks once per sentence); 0 = no limit
+                             # (the text normaliser web/tts_ru_normalize.py and the voices are Russian: aidar, baya, eugene, kseniya, xenia)
+[mcp]                        # optional stdio MCP servers for the chat agents; empty = off
+cmd = []                     # e.g. ["python", "my_tools_mcp.py"]
+game_cmd = []                # an optional second MCP server for the chat agents; its tool is offered to the model only when set
+wait_cmd = []                # command that waits for a job id returned by an MCP tool (the id is appended)
+
+[push]                       # Web Push (needs https on the phone: a VPN with an HTTPS name, or a reverse proxy)
+vapid_subject = "mailto:admin@localhost.invalid"   # contact URL for push services; use your own mailto: or https: address
+extra_hosts = []             # extra push-service host suffixes to allow (default list: Google, Mozilla, Apple, Microsoft)
+vapid_file = ""              # key pair; created on first use. empty = <web data_dir>/push_vapid.json
+subs_file = ""               # subscriptions; empty = <web data_dir>/push_subs.json
+
+[images]
+roots = []                   # extra folders from which the Claude page may show images (a session's own folder and git root always work)
+
+[fs]                         # read-only file viewer (/fs) and the Checklist tab's STATUS*.md lookup
+roots = []                   # folders whose files may be opened from chat links. EMPTY = nothing is served (the safe default).
+                             # Anyone who can log in can read every file under these folders (secret names such as .env, *.key,
+                             # accounts.json, .credentials.json and the app's own folders are always refused). Example: ["D:/Projects"]
+private = []                 # extra files / folders never served even inside a root (config.toml and the .env file always are)
+max_file_mb = 2048           # a bigger file answers 413
+
+[claude]                     # the Claude Code installation the bridge drives
+exe = ""                     # empty = "claude" from PATH, else ~/.local/bin/claude(.exe)
+config_dir = ""              # the default profile (CLAUDE_CONFIG_DIR); empty = ~/.claude
+accounts_root = ""           # where extra account profiles are created; empty = ~/.claude-acc
+app_data_dir = ""            # the desktop app's data folder (holds claude-code-sessions, claude_desktop_config.json); empty = found
+                             # automatically: the freshest of %LOCALAPPDATA%\Claude-Data\claude_*, the MSIX Packages folder, %APPDATA%\Claude
+models = []                  # the session model selector: "id" or "id=Label" entries, e.g. ["claude-opus-5-5=Opus 5.5", "sonnet=Sonnet"];
+                             # an id is claude-<name> or fable / opus / sonnet / haiku, optional [1m]; others are skipped (logged)
+                             # empty = the CLI aliases opus / sonnet / haiku (always the newest model of each family)
+models_from_docs = false     # true = with `models` empty, also list the newest full model ids read from Anthropic's public docs page
+                             # (platform.claude.com/docs/en/models/overview). ONE outgoing request per 24 h: a plain GET of that public page,
+                             # no key, no cookies, no account or session data, a generic User-Agent; the answer is cached in the web data
+                             # folder (state/claude_models_cache.json) and a built-in list is used when the page cannot be read. false = no request
+
+[bridge]                     # the PilothouseAI bridge service (WINDOWS ONLY)
+enabled = true               # false = run.py does not start it; the Claude page then shows "bridge down"
+host = "127.0.0.1"           # never 0.0.0.0: the bridge can run commands as you
+port = 8786
+dir = ""                     # empty = <general.data_dir>/bridge (state, logs, host event logs, trash, uploads)
+user_home = ""               # empty = your home folder (where .claude/projects lives)
+token_file = ""              # shared secret between web and bridge; created on first start. empty = <dir>/state/bridge_token.key
+trash_dir = ""               # deleted sessions wait here (recoverable); empty = <dir>/trash. Put it on a big disk.
+uploads_dir = ""             # attachments sent from the page; empty = <dir>/uploads
+meta_file = ""               # titles / groups / archive of the page; empty = <web data_dir>/claude_meta.json
+protected_paths = []         # folders a session may never be trashed from (your home and system folders are always protected)
+max_threads = 96             # cap on request handler threads
+keepalive_idle_s = 30        # the bridge closes a kept-alive (HTTP/1.1) connection from the web server after this many idle seconds;
+                             # the web server's pool drops an idle socket 5 s earlier (at least 1 s)
+pool_stats_s = 600           # web server: one line of connection-pool counts every N seconds (0 = off)
+pool_log = ""                # web server: file for that line; empty = <web data_dir>/logs/bridge_pool.log
+send_allow = []              # optional allow-list of session ids the page may write to; empty = all (set = test server: account, key, sign-in and auto-continue changes are refused)
+read_cache = true            # keep what the bridge derives from transcripts (ids, timestamps, offsets, list rows) in a SQLite file, so a
+                             # restart reads only the bytes appended since; false = read every transcript again on each start
+read_cache_path = ""         # empty = <dir>/state/read_cache.sqlite (keep it on a local disk; it is rebuilt when damaged or outdated)
+read_cache_max_mb = 1024     # above this size the cache file is dropped and rebuilt at the next 10-minute housekeeping (0 = no limit)
+raise_priority = false       # true = the bridge (and the watchdog) run at "above normal" priority (Windows) so that they keep answering at 100 % CPU;
+                             # the console processes the bridge starts then run "below normal". false (default) = priorities are left alone
+sessions_ttl_s = 2           # seconds one built session list is shared by every poller (page, web server, MCP tools); 0 = build per call
+spawn_auto_allowed = true    # true (default) = the page may switch "New sessions" to Auto-approve (starts as Manual; at most 5 automatic
+                             # sessions per rolling hour, enforced by the bridge; a missing folder is never created automatically).
+                             # false = create_session from another session always waits for your Create on the page
+app_live_s = 900             # send_message: a session you used in the desktop app within this many seconds gets messages in its mailbox
+                             # instead of a console copy started next to the app
+limit_auto_continue = true   # true (default) = a session stopped by the usage limit gets the retry message by itself once the limit resets
+                             # (once per stop, at most 3 per session per day; sessions on a paid API key never). false = only the
+                             # "Retry after limit" button. The page can switch it (the choice is kept by the bridge and wins over this)
+limit_retry_text = "continue"  # the message "Retry after limit" (and auto-continue) sends to a stopped session
+pass_env_api_key = false     # false (default) = ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN of the bridge's own environment are removed from
+                             # every session, so a subscription session never bills the API by accident (API accounts get their own
+                             # key from Settings -> Accounts and limits). true = pass them to every session (API-key-only setups)
+terminal = "auto"            # "Open in terminal" (session menu): "auto" = a Windows Terminal window when wt.exe is installed, else a console
+                             # window running claude --resume; "console" = always a console window; "off" = the page only shows the command to copy
+
+[checklist]                  # Checklist tab of the Claude page (the session's STATUS*.md; parent folders only inside [fs] roots)
+words = []                   # heading words that give a section its state when it has no mark: "phrase=state" entries,
+                             # state one of done, waiting, in_work, postponed, todo, blocked, needs_owner. A non-empty list
+                             # REPLACES the defaults: ["waiting for deploy=waiting", "in work=in_work", "in progress=in_work",
+                             # "postponed=postponed", "not started=todo", "needs owner=needs_owner", "blocked=blocked", "done=done"].
+                             # Add words of your own language the same way (the file is UTF-8).
+
+[console]                    # how the bridge runs sessions headless (stream-json) - see README, "Permission modes"
+auto = ""                    # "1" = take sessions over to the console automatically when idle; empty/"0" = only when you press "Move to console"
+auto_idle_seconds = ""       # quiet time before an automatic take-over (default 60)
+rival_policy = ""            # "console" (default) or "app": who wins when an app session and a console process compete
+permission_default = "auto"  # "auto" (default: the CLI decides; most tool calls run without asking) or "manual" (every tool call waits for your
+                             # button). Per session it can be switched on the page. The page lists every automatic behaviour that is on.
+idle_close_minutes = ""      # close an idle console process after this long (default 120)
+thinking_display = ""        # "summarized" (default) | "omitted"
+strict_mcp = ""              # "1" = console processes use ONLY the bridge's MCP config
+interface_mcp = ""           # "0" = do not give console processes the `interface` MCP server
+host_log_mb = ""             # size cap of a console host's event log (default 48)
+no_instructions_excludes = []   # extra claudeMdExcludes globs for a session switched to "without instructions" (built in: **/CLAUDE.md, **/CLAUDE.local.md, **/.claude/rules/**)
+no_instructions_deny_read = []  # extra Read(...) deny rules for such a session (built in: Read(**/CLAUDE.md), Read(**/CLAUDE*.md))
+min_free_commit_mb = ""      # refuse to start a new console process when free commit memory is below this (default 2048)
